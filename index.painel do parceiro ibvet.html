@@ -1,0 +1,1887 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel do Parceiro - IBVET Eventos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Bibliotecas para QR Code e PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- SDK Mercado Pago -->
+    <script src="https://sdk.mercadopago.com/js/v2"></script>
+
+    <style>
+        body { background-color: #111827; color: #f3f4f6; }
+        .form-input, .form-select, .form-textarea { background-color: #374151; border-color: #4b5563; color: white; }
+        .form-input:focus, .form-select:focus, .form-textarea:focus { --tw-ring-color: #6366f1; border-color: #6366f1; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4f46e5; border-radius: 4px; }
+        .ticket { background: linear-gradient(135deg, #2c2c54, #474787); border-radius: 1rem; color: white; padding: 1.5rem; position: relative; overflow: hidden; }
+        .ticket-stub { border-left: 2px dashed rgba(255,255,255,0.3); padding-left: 1.5rem; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .cracha { background-color: white; color: #1f2937; border-radius: 0.75rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); width: 280px; height: 440px; border: 1px solid #4b5563; background-size: cover; background-position: center; display: flex; flex-direction: column; justify-content: space-between; padding: 1rem; position: relative; }
+        .cracha-overlay { position: absolute; inset: 0; background-color: rgba(0,0,0,0.7); border-radius: 0.75rem; }
+        .cracha-content { position: relative; z-index: 10; display: flex; flex-direction: column; height: 100%; }
+        .pulseira { background: linear-gradient(90deg, #4f46e5, #7c3aed); color: white; border-radius: 9999px; padding: 0.5rem 1.5rem; height: 70px; display: flex; align-items: center; justify-content: space-between; width: 100%; }
+        .loader {
+            border: 4px solid #ffffff40;
+            border-top: 4px solid #6366f1;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="antialiased font-sans">
+
+    <!-- 1. TELA DE LOGIN -->
+    <div id="login-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-90 p-4">
+        <div class="bg-gray-800 p-8 rounded-lg shadow-2xl w-full max-w-sm">
+            <div id="login-logo-container" class="flex justify-center h-12 mb-6"></div>
+            <h2 class="text-2xl font-bold text-center text-white">Painel do Parceiro</h2>
+            <p class="text-center text-gray-400 mb-6 -mt-1">IBVET EVENT</p>
+            <div id="login-error" class="hidden bg-red-500 text-white text-sm font-bold px-4 py-3 rounded-lg mb-4" role="alert"></div>
+            <form id="login-form">
+                <div class="space-y-4">
+                    <div><label for="company-email" class="block text-sm font-medium text-gray-300">Email de Acesso</label><input type="email" id="company-email" class="form-input mt-1 block w-full rounded-md" placeholder="nome.empresa.ibvet@gmail.com" required></div>
+                    <div><label for="company-password" class="block text-sm font-medium text-gray-300">Senha</label><div class="relative mt-1"><input type="password" id="company-password" class="form-input block w-full rounded-md pr-10" required><button type="button" class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-white" onclick="togglePasswordVisibility('company-password', this)"><i data-lucide="eye" class="w-5 h-5"></i></button></div></div>
+                </div>
+                <button type="submit" class="w-full mt-6 bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700">Entrar</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. NOVA TELA DE PAGAMENTO DE TAXA FIXA -->
+    <div id="payment-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-90 p-4">
+        <div class="bg-gray-800 p-8 rounded-lg shadow-2xl w-full max-w-lg text-center">
+            <h2 class="text-2xl font-bold text-yellow-400">Acesso Pendente de Pagamento</h2>
+            <p class="text-gray-300 mt-4">Olá, <strong id="payment-company-name"></strong>!</p>
+            <p class="text-gray-400 mt-2">Seu plano de parceria é baseado em uma taxa fixa. Para liberar o acesso completo ao painel, é necessário efetuar o pagamento desta taxa.</p>
+            
+            <div class="my-6 bg-gray-900 border border-gray-700 rounded-lg p-4">
+                <p class="text-sm text-gray-400">Modelo de Cobrança</p>
+                <p id="payment-billing-model" class="text-lg font-semibold text-white"></p>
+                <p class="text-sm text-gray-400 mt-2">Valor da Taxa</p>
+                <p id="payment-billing-value" class="text-3xl font-bold text-green-400"></p>
+            </div>
+
+            <p class="text-xs text-gray-500">Após o pagamento, seu acesso será liberado e válido até 5 dias após a data de término do seu último evento cadastrado.</p>
+
+            <button id="pay-fee-btn" class="w-full mt-6 bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition-colors">
+                Pagar com Mercado Pago
+            </button>
+            <button id="logout-btn-payment" class="w-full mt-3 bg-red-800 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-900 transition-colors">
+                Sair
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. PAINEL PRINCIPAL -->
+    <div id="dashboard" class="hidden min-h-screen md:flex">
+        <aside class="w-64 bg-gray-800 text-gray-300 flex-shrink-0 flex flex-col">
+            <div class="p-6 text-center border-b border-gray-700"><h1 id="company-name-sidebar" class="text-xl font-bold text-white truncate">Nome da Empresa</h1></div>
+            <nav class="mt-6 flex-grow">
+                <a href="#" data-section="dashboard" class="nav-link flex items-center py-3 px-6 bg-gray-700 text-white"><i data-lucide="home" class="w-5 h-5 mr-3"></i> Dashboard</a>
+                <a href="#" data-section="pedidos-compra" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="shopping-cart" class="w-5 h-5 mr-3"></i> Pedidos de Compra</a>
+                <a href="#" data-section="ingressos-aprovados" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="ticket" class="w-5 h-5 mr-3"></i> Ingressos Aprovados</a>
+                <a href="#" data-section="gerir-eventos" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="calendar-days" class="w-5 h-5 mr-3"></i> Gerir Eventos</a>
+                <a href="#" data-section="gerir-categorias" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="layout-grid" class="w-5 h-5 mr-3"></i> Gerir Categorias</a>
+                <a href="#" data-section="modelos-ingresso" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="layout-template" class="w-5 h-5 mr-3"></i> Modelos de Ingresso</a>
+                <a href="#" data-section="colaboradores" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="users" class="w-5 h-5 mr-3"></i> Gerir Colaboradores</a>
+                <a href="#" data-section="solicitar-recebimento" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="dollar-sign" class="w-5 h-5 mr-3"></i> Solicitar Recebimento</a>
+                <a href="#" data-section="minhas-compras" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white hidden"><i data-lucide="credit-card" class="w-5 h-5 mr-3"></i> Minhas Compras</a>
+                <a href="#" data-section="ver-site" class="nav-link flex items-center py-3 px-6 hover:bg-gray-700 hover:text-white"><i data-lucide="globe-2" class="w-5 h-5 mr-3"></i> Ver meu Site</a>
+            </nav>
+            <div class="p-6 border-t border-gray-700"><button id="logout-btn" class="w-full flex items-center justify-center bg-red-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-700"><i data-lucide="log-out" class="w-5 h-5 mr-2"></i> Sair</button></div>
+        </aside>
+
+        <main class="flex-1 p-6 lg:p-10 overflow-auto">
+            <section id="section-dashboard" class="content-section">
+                <h2 class="text-3xl font-bold text-white mb-8">Dashboard de Vendas</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <div class="bg-gray-800 p-6 rounded-lg shadow-lg"><h3 class="text-sm font-medium text-gray-400">Receita Bruta Total</h3><p id="stats-total-revenue" class="text-3xl font-bold text-white mt-2">R$ 0,00</p></div>
+                    <div class="bg-gray-800 p-6 rounded-lg shadow-lg"><h3 class="text-sm font-medium text-gray-400">Total de Ingressos Vendidos</h3><p id="stats-tickets-sold" class="text-3xl font-bold text-white mt-2">0</p></div>
+                </div>
+                <div class="bg-gray-800 p-6 rounded-lg shadow-lg"><h3 class="text-lg font-semibold text-white mb-4">Vendas por Evento</h3><div class="relative h-96"><canvas id="events-sales-chart"></canvas></div></div>
+            </section>
+
+            <section id="section-pedidos-compra" class="content-section hidden">
+                <div class="flex justify-between items-center mb-8">
+                    <h2 class="text-3xl font-bold text-white">Pedidos de Compra</h2>
+                </div>
+                <div class="bg-gray-800 shadow-lg rounded-lg overflow-x-auto">
+                    <table class="w-full text-sm text-left text-gray-300">
+                        <thead class="text-xs text-gray-400 uppercase bg-gray-700">
+                            <tr>
+                                <th class="px-6 py-3">Cliente</th>
+                                <th class="px-6 py-3">Contato</th>
+                                <th class="px-6 py-3">Evento</th>
+                                <th class="px-6 py-3 text-center">Qtd.</th>
+                                <th class="px-6 py-3">Data</th>
+                                <th class="px-6 py-3">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pedidos-table-body">
+                            <!-- Linhas da tabela serão inseridas aqui pelo JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="section-ingressos-aprovados" class="content-section hidden">
+                <div class="flex justify-between items-center mb-8">
+                    <h2 class="text-3xl font-bold text-white">Ingressos Aprovados</h2>
+                </div>
+                <div id="approved-tickets-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
+                    <!-- Ingressos aprovados serão renderizados aqui -->
+                </div>
+            </section>
+            
+            <section id="section-gerir-eventos" class="content-section hidden">
+                <div class="flex justify-between items-center mb-8"><h2 class="text-3xl font-bold text-white">Meus Eventos</h2><button id="add-event-btn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 flex items-center"><i data-lucide="plus" class="w-5 h-5 mr-2"></i> Adicionar Evento</button></div>
+                <div class="bg-gray-800 shadow-lg rounded-lg overflow-x-auto"><table class="w-full text-sm text-left text-gray-300"><thead class="text-xs text-gray-400 uppercase bg-gray-700"><tr><th class="px-6 py-3">Título</th><th class="px-6 py-3">Data</th><th class="px-6 py-3">Local</th><th class="px-6 py-3">Estoque</th><th class="px-6 py-3">Ações</th></tr></thead><tbody id="events-table-body"></tbody></table></div>
+            </section>
+            <section id="section-gerir-categorias" class="content-section hidden">
+                <div class="flex justify-between items-center mb-8"><h2 class="text-3xl font-bold text-white">Minhas Categorias de Eventos</h2><button id="add-category-btn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 flex items-center"><i data-lucide="plus" class="w-5 h-5 mr-2"></i> Adicionar Categoria</button></div>
+                <div class="bg-gray-800 shadow-lg rounded-lg overflow-x-auto"><table class="w-full text-sm text-left text-gray-300"><thead class="text-xs text-gray-400 uppercase bg-gray-700"><tr><th class="px-6 py-3">Nome da Categoria</th><th class="px-6 py-3">Ações</th></tr></thead><tbody id="categories-table-body"></tbody></table></div>
+            </section>
+            <section id="section-modelos-ingresso" class="content-section hidden">
+                <h2 class="text-3xl font-bold text-white mb-4">Modelos de Ingresso</h2>
+                <div class="mb-8"><label for="event-selector-for-models" class="block text-sm font-medium text-gray-300 mb-2">Selecione um de seus eventos para visualizar</label><select id="event-selector-for-models" class="form-select mt-1 block w-full max-w-md rounded-md"></select></div>
+                <div class="grid grid-cols-1 xl:grid-cols-3 gap-10">
+                    <div class="flex flex-col items-center"><h3 class="text-xl font-semibold text-white mb-4">1. Ticket Padrão</h3><p class="text-gray-400 text-sm mb-4">Dimensões: 21cm x 9.9cm (1/3 de A4)</p><div id="example-ticket-padrao-container" class="w-full max-w-md"></div><button data-target="example-ticket-padrao-container" data-orientation="landscape" class="download-example-btn w-full max-w-md mt-2 bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700"><i data-lucide="download" class="w-4 h-4 mr-2"></i> Baixar Exemplo (PDF)</button></div>
+                    <div class="flex flex-col items-center"><h3 class="text-xl font-semibold text-white mb-4">2. Crachá</h3><p class="text-gray-400 text-sm mb-4">Dimensões: 8.5cm x 13cm</p><div id="example-ticket-cracha-container" class="w-full max-w-md flex justify-center"></div><button data-target="example-ticket-cracha-container" data-orientation="portrait" class="download-example-btn w-full max-w-[280px] mt-2 bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700"><i data-lucide="download" class="w-4 h-4 mr-2"></i> Baixar Exemplo (PDF)</button></div>
+                    <div class="flex flex-col items-center"><h3 class="text-xl font-semibold text-white mb-4">3. Pulseira</h3><p class="text-gray-400 text-sm mb-4">Dimensões: 25cm x 2.5cm</p><div id="example-ticket-pulseira-container" class="w-full max-w-md"></div><button data-target="example-ticket-pulseira-container" data-orientation="landscape" class="download-example-btn w-full mt-2 bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700"><i data-lucide="download" class="w-4 h-4 mr-2"></i> Baixar Exemplo (PDF)</button></div>
+                </div>
+            </section>
+            <section id="section-colaboradores" class="content-section hidden">
+                <div class="flex justify-between items-center mb-8"><h2 class="text-3xl font-bold text-white">Meus Colaboradores (Validadores)</h2><button id="add-collaborator-btn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 flex items-center"><i data-lucide="plus" class="w-5 h-5 mr-2"></i> Adicionar Colaborador</button></div>
+                <div class="bg-gray-800 shadow-lg rounded-lg overflow-x-auto"><table class="w-full text-sm text-left text-gray-300"><thead class="text-xs text-gray-400 uppercase bg-gray-700"><tr><th class="px-6 py-3">Nome</th><th class="px-6 py-3">Email de Acesso</th><th class="px-6 py-3">Eventos</th><th class="px-6 py-3">Ações</th></tr></thead><tbody id="collaborators-table-body"></tbody></table></div>
+            </section>
+            <section id="section-solicitar-recebimento" class="content-section hidden">
+                <h2 class="text-3xl font-bold text-white mb-8">Financeiro e Recebimentos</h2>
+                <div class="bg-gray-800 shadow-lg rounded-lg p-6 max-w-2xl mx-auto space-y-6">
+                    <h3 class="text-xl font-semibold text-white text-center">Resumo Financeiro</h3>
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center text-lg"><span class="text-gray-400">Total Bruto de Vendas:</span><span id="finance-gross-revenue" class="font-bold text-white">R$ 0,00</span></div>
+                        <div class="flex justify-between items-center text-lg"><span class="text-gray-400">Taxa da Plataforma (<span id="finance-fee-label">0%</span>):</span><span id="finance-fee-amount" class="font-bold text-red-400">- R$ 0,00</span></div>
+                        <div class="flex justify-between items-center text-2xl border-t border-gray-700 pt-4 mt-4"><span class="font-bold text-white">Valor a Receber:</span><span id="finance-net-revenue" class="font-bold text-green-400">R$ 0,00</span></div>
+                    </div>
+                    <button id="request-payout-btn" class="w-full mt-6 bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700">Solicitar Recebimento</button>
+                    <p id="payment-terms-info" class="text-center text-sm text-gray-400 mt-4"></p>
+                    <div id="payout-history" class="pt-6 border-t border-gray-700">
+                        <h4 class="text-lg font-semibold text-white mb-2">Histórico de Solicitações</h4>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-xs text-gray-400 uppercase">
+                                    <tr>
+                                        <th class="py-2 px-4">Data Solicitação</th>
+                                        <th class="py-2 px-4">Valor</th>
+                                        <th class="py-2 px-4">Status</th>
+                                        <th class="py-2 px-4">Data Pagamento</th>
+                                        <th class="py-2 px-4">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="payout-history-list">
+                                    <!-- Rows will be injected here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+             <section id="section-minhas-compras" class="content-section hidden">
+                <h2 class="text-3xl font-bold text-white mb-8">Minhas Compras e Assinaturas</h2>
+                <div id="my-purchases-content" class="bg-gray-800 shadow-lg rounded-lg p-6 max-w-2xl mx-auto space-y-6">
+                    <!-- Conteúdo será preenchido pelo JavaScript -->
+                </div>
+            </section>
+
+            <section id="section-ver-site" class="content-section hidden h-full flex flex-col">
+                <div class="flex justify-between items-center mb-8 flex-shrink-0"><h2 class="text-3xl font-bold text-white">Visualização do Site</h2><a href="https://ibvet-event.vercel.app/" target="_blank" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 flex items-center"><i data-lucide="external-link" class="w-5 h-5 mr-2"></i> Abrir em Nova Aba</a></div>
+                <div class="bg-gray-800 shadow-lg rounded-lg flex-grow"><iframe src="https://ibvet-event.vercel.app/" class="w-full h-full border-0 rounded-lg"></iframe></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- 4. JANELAS POP-UP (MODAIS) -->
+    <div id="event-modal" class="fixed inset-0 z-40 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden"><div class="bg-gray-800 rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"><div class="p-6 border-b border-gray-700 flex justify-between items-center"><h3 id="event-modal-title" class="text-xl font-bold">Adicionar Novo Evento</h3><button id="close-event-modal-btn" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button></div><form id="event-form" class="p-6 space-y-4 overflow-y-auto"><input type="hidden" id="event-id"><div><label for="event-title" class="block text-sm font-medium text-gray-300">Título do Evento</label><input type="text" id="event-title" class="form-input mt-1 block w-full rounded-md" required></div><div><label for="event-description" class="block text-sm font-medium text-gray-300">Descrição</label><textarea id="event-description" rows="3" class="form-textarea mt-1 block w-full rounded-md" required></textarea></div><div class="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-gray-700 pt-4"><div><label for="event-date" class="block text-sm font-medium text-gray-300">Data</label><input type="text" id="event-date" class="form-input mt-1 block w-full rounded-md" placeholder="Ex: 18 a 20 de Setembro" required></div><div><label for="event-location" class="block text-sm font-medium text-gray-300">Local</label><input type="text" id="event-location" class="form-input mt-1 block w-full rounded-md" required></div><div><label for="event-duration-days" class="block text-sm font-medium text-gray-300">Duração (dias)</label><input type="number" id="event-duration-days" class="form-input mt-1 block w-full rounded-md" value="1" min="1" required></div></div><div class="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-gray-700 pt-4"><div><label for="event-price" class="block text-sm font-medium text-gray-300">Preço (ex: 99.90)</label><input type="number" step="0.01" id="event-price" class="form-input mt-1 block w-full rounded-md" required></div><div><label for="event-category" class="block text-sm font-medium text-gray-300">Categoria</label><select id="event-category" class="form-select mt-1 block w-full rounded-md" required></select></div><div><label for="event-ticket-format" class="block text-sm font-medium text-gray-300">Formato do Ingresso</label><select id="event-ticket-format" class="form-select mt-1 block w-full rounded-md" required><option value="padrão">Ticket Padrão</option><option value="cracha">Crachá</option><option value="pulseira">Pulseira</option></select></div></div><div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-gray-700 pt-4"><div><label for="event-use-stock" class="flex items-center cursor-pointer h-full"><input type="checkbox" id="event-use-stock" class="form-checkbox h-5 w-5 rounded bg-gray-900 border-gray-600 text-indigo-600"><span class="ml-3 text-sm font-medium text-gray-300">Limitar estoque de ingressos?</span></label></div><div id="event-stock-quantity-wrapper" class="hidden"><label for="event-stock-quantity" class="block text-sm font-medium text-gray-300">Quantidade em Estoque</label><input type="number" id="event-stock-quantity" class="form-input mt-1 block w-full rounded-md" min="0" placeholder="Ex: 150"></div></div><div class="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-gray-700 pt-4"><div><label for="event-card-image" class="block text-sm font-medium text-gray-300">URL Imagem Card (400x300)</label><input type="url" id="event-card-image" class="form-input mt-1 block w-full rounded-md" required></div><div><label for="event-banner-image" class="block text-sm font-medium text-gray-300">URL Imagem Banner (800x400)</label><input type="url" id="event-banner-image" class="form-input mt-1 block w-full rounded-md" required></div><div class="md:col-span-2"><label for="event-slide-image" class="block text-sm font-medium text-gray-300">URL Imagem Slide (600x900)</label><input type="url" id="event-slide-image" class="form-input mt-1 block w-full rounded-md" required></div></div>
+                <div class="border-t border-gray-700 pt-4">
+                    <div>
+                        <label for="event-partner-logo-url" class="block text-sm font-medium text-gray-300">URL da sua Logo (para os Ingressos)</label>
+                        <input type="url" id="event-partner-logo-url" class="form-input mt-1 block w-full rounded-md" placeholder="https://exemplo.com/sua-logo.png">
+                        <p class="text-xs text-gray-400 mt-1">Opcional. Se deixado em branco, a logo principal da plataforma será usada.</p>
+                    </div>
+                </div>
+            <div class="pt-6 border-t border-gray-700 mt-auto"><button type="submit" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700">Salvar Evento</button></div></form></div></div>
+    <div id="category-modal" class="fixed inset-0 z-40 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden"><div class="bg-gray-800 rounded-lg shadow-xl max-w-lg w-full"><div class="p-6 border-b border-gray-700 flex justify-between items-center"><h3 id="category-modal-title" class="text-xl font-bold">Adicionar Nova Categoria</h3><button id="close-category-modal-btn" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button></div><form id="category-form" class="p-6 space-y-4"><input type="hidden" id="category-id"><div><label for="category-name" class="block text-sm font-medium text-gray-300">Nome da Categoria</label><input type="text" id="category-name" class="form-input mt-1 block w-full rounded-md" required></div><div class="pt-4"><button type="submit" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700">Salvar Categoria</button></div></form></div></div>
+    <div id="collaborator-modal" class="fixed inset-0 z-40 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden"><div class="bg-gray-800 rounded-lg shadow-xl max-w-lg w-full"><div class="p-6 border-b border-gray-700 flex justify-between items-center"><h3 id="collaborator-modal-title" class="text-xl font-bold">Adicionar Colaborador</h3><button id="close-collaborator-modal-btn" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button></div><form id="collaborator-form" class="p-6 space-y-4"><input type="hidden" id="collaborator-id"><div><label for="collaborator-name" class="block text-sm font-medium text-gray-300">Nome Completo</label><input type="text" id="collaborator-name" class="form-input mt-1 block w-full rounded-md" required></div><div><label for="collaborator-email-prefix" class="block text-sm font-medium text-gray-300">Prefixo do Email do Colaborador</label><div class="mt-1 flex rounded-md shadow-sm"><input type="text" id="collaborator-email-prefix" class="form-input block w-full rounded-none rounded-l-md" placeholder="nome.do.colaborador" required><span id="collaborator-email-suffix" class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-gray-600 bg-gray-500 text-gray-200 text-sm">.colaboradortest01.aem@gmail.com</span></div><p class="text-xs text-gray-400 mt-1">O email final será gerado automaticamente.</p></div><div id="password-container"><label for="collaborator-password" class="block text-sm font-medium text-gray-300">Senha</label><div class="relative mt-1"><input type="password" id="collaborator-password" class="form-input block w-full rounded-md pr-10"><button type="button" class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-white" onclick="togglePasswordVisibility('collaborator-password', this)"><i data-lucide="eye" class="w-5 h-5"></i></button></div><p id="collaborator-password-help" class="text-xs text-gray-400 mt-1">Mínimo 6 caracteres.</p></div><div><label for="collaborator-events" class="block text-sm font-medium text-gray-300">Eventos Permitidos</label><select id="collaborator-events" class="form-select mt-1 block w-full rounded-md h-32" multiple required></select><p class="text-xs text-gray-400 mt-1">Segure Ctrl (ou Cmd no Mac) para selecionar mais de um.</p></div><div class="pt-4"><button type="submit" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700">Salvar Colaborador</button></div></form></div></div>
+    
+    <!-- INÍCIO DA ALTERAÇÃO 1: NOVO MODAL PARA DADOS BANCÁRIOS -->
+    <div id="payout-details-modal" class="fixed inset-0 z-50 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 rounded-lg shadow-xl max-w-lg w-full">
+            <div class="p-6 border-b border-gray-700 flex justify-between items-center">
+                <h3 class="text-xl font-bold">Dados Bancários para Recebimento</h3>
+                <button id="close-payout-details-modal-btn" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <form id="payout-details-form" class="p-6 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="payout-bank-name" class="block text-sm font-medium text-gray-300">Nome do Banco</label>
+                        <input type="text" id="payout-bank-name" class="form-input mt-1 block w-full rounded-md" required>
+                    </div>
+                    <div>
+                        <label for="payout-agency" class="block text-sm font-medium text-gray-300">Agência</label>
+                        <input type="text" id="payout-agency" class="form-input mt-1 block w-full rounded-md" required>
+                    </div>
+                </div>
+                <div>
+                    <label for="payout-account-number" class="block text-sm font-medium text-gray-300">Número da Conta (com dígito)</label>
+                    <input type="text" id="payout-account-number" class="form-input mt-1 block w-full rounded-md" required>
+                </div>
+                <div>
+                    <label for="payout-account-holder" class="block text-sm font-medium text-gray-300">Nome Completo do Titular</label>
+                    <input type="text" id="payout-account-holder" class="form-input mt-1 block w-full rounded-md" required>
+                </div>
+                <div>
+                    <label for="payout-cpf-cnpj" class="block text-sm font-medium text-gray-300">CPF ou CNPJ do Titular</label>
+                    <input type="text" id="payout-cpf-cnpj" class="form-input mt-1 block w-full rounded-md" required>
+                </div>
+                <div class="border-t border-gray-700 pt-4">
+                    <label for="payout-pix-key" class="block text-sm font-medium text-gray-300">Chave Pix (Opcional)</label>
+                    <input type="text" id="payout-pix-key" class="form-input mt-1 block w-full rounded-md">
+                </div>
+                <div class="pt-4">
+                    <button type="submit" class="w-full bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700">Confirmar e Enviar Solicitação</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- FIM DA ALTERAÇÃO 1 -->
+
+    <div id="payout-invoice-modal" class="fixed inset-0 z-50 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden"><div class="bg-gray-800 rounded-lg shadow-xl max-w-lg w-full"><div class="p-6 border-b border-gray-700"><h3 class="text-xl font-bold text-yellow-400 flex items-center"><i data-lucide="alert-triangle" class="w-6 h-6 mr-3"></i>Ação Necessária: Nota Fiscal</h3></div><div class="p-6 space-y-4"><p class="text-gray-300">Para solicitar o recebimento, o administrador principal requer que você emita uma Nota Fiscal para o IBVET referente ao valor das taxas da plataforma.</p><ol class="list-decimal list-inside space-y-2 text-gray-400"><li>Faça o upload da Nota Fiscal em um serviço de nuvem (Ex: Google Drive).</li><li>Certifique-se de que o link do arquivo está "Público" ou "Qualquer pessoa com o link".</li><li>Cole o link público no campo abaixo.</li></ol><div><label for="invoice-link" class="block text-sm font-medium text-gray-300">Link da Nota Fiscal</label><input type="url" id="invoice-link" class="form-input mt-1 block w-full rounded-md" placeholder="https://drive.google.com/..." required></div></div><div class="p-6 bg-gray-900 flex justify-end gap-4"><button id="close-payout-invoice-modal-btn" class="bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-700">Cancelar</button><button id="submit-payout-with-invoice-btn" class="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700">Enviar Solicitação</button></div></div></div>
+
+    <!-- Send WhatsApp Modal -->
+    <div id="send-whatsapp-modal" class="fixed inset-0 z-50 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 rounded-lg shadow-xl max-w-lg w-full">
+            <div class="p-6 border-b border-gray-700 flex justify-between items-center">
+                <h3 class="text-xl font-bold">Enviar Acesso por WhatsApp</h3>
+                <button id="close-whatsapp-modal-btn" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <form id="send-whatsapp-form" class="p-6 space-y-4">
+                <input type="hidden" id="whatsapp-collab-email">
+                <input type="hidden" id="whatsapp-collab-name">
+                <input type="hidden" id="whatsapp-collab-events">
+                <div>
+                    <label class="block text-sm font-medium text-gray-300">Colaborador</label>
+                    <p id="whatsapp-collab-name-display" class="mt-1 font-semibold text-white"></p>
+                </div>
+                <div>
+                    <label for="whatsapp-collab-phone" class="block text-sm font-medium text-gray-300">Nº WhatsApp do Colaborador (com DDD)</label>
+                    <input type="tel" id="whatsapp-collab-phone" class="form-input mt-1 block w-full rounded-md" placeholder="19912345678" required>
+                </div>
+                <div>
+                    <label for="whatsapp-collab-password" class="block text-sm font-medium text-gray-300">Senha Criada para este Colaborador</label>
+                    <input type="text" id="whatsapp-collab-password" class="form-input mt-1 block w-full rounded-md" required>
+                    <p class="text-xs text-gray-400 mt-1">A senha não é armazenada, por isso você precisa digitá-la novamente.</p>
+                </div>
+                <div class="pt-4">
+                    <button type="submit" class="w-full bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 flex items-center justify-center">
+                        <i data-lucide="send" class="w-5 h-5 mr-2"></i> Enviar Mensagem
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Payout Report Modal -->
+    <div id="payout-report-modal" class="fixed inset-0 z-50 bg-gray-900 bg-opacity-80 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+                <h3 class="text-lg font-bold">Relatório de Pagamento</h3>
+                <div class="flex items-center space-x-4">
+                    <button id="download-report-pdf-btn" class="bg-blue-600 text-white font-semibold py-1 px-3 rounded-lg hover:bg-blue-700 transition duration-300 flex items-center text-sm">
+                        <i data-lucide="printer" class="w-4 h-4 mr-2"></i> Download PDF
+                    </button>
+                    <button id="close-payout-report-modal-btn" class="text-gray-400 hover:text-white">
+                        <i data-lucide="x" class="w-6 h-6"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="payout-report-content" class="p-6 overflow-y-auto font-mono text-sm text-gray-300 bg-gray-900">
+                <!-- O conteúdo do relatório será injetado aqui -->
+            </div>
+        </div>
+    </div>
+
+
+    <script> const togglePasswordVisibility = (inputId, button) => { const input = document.getElementById(inputId); if (!input) return; const isPassword = input.type === 'password'; input.type = isPassword ? 'text' : 'password'; button.innerHTML = isPassword ? `<i data-lucide="eye-off" class="w-5 h-5"></i>` : `<i data-lucide="eye" class="w-5 h-5"></i>`; if (window.lucide) { lucide.createIcons(); } }; </script>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword, deleteUser } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, collection, getDocs, query, where, addDoc, serverTimestamp, setDoc, deleteDoc, onSnapshot, writeBatch, updateDoc, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            const firebaseConfig = {
+                apiKey: "AIzaSyAXz9sXgMCibUB2v3arQb_F0p7rQelgyVM",
+                authDomain: "ibvetevent.firebaseapp.com",
+                projectId: "ibvetevent",
+                storageBucket: "ibvetevent.appspot.com",
+                messagingSenderId: "203858401481",
+                appId: "1:203858401481:web:28a2dff944d1f897cbd518"
+            };
+            
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            const db = getFirestore(app);
+
+            let currentCompanyUser = null;
+            let currentAccountData = null;
+            let companyEvents = [];
+            let allCollaborators = [];
+            let companyCategories = [];
+            let eventsSalesChart = null;
+            let siteSettings = {};
+            let allPayouts = []; 
+            // INÍCIO DA ALTERAÇÃO 2: NOVA VARIÁVEL
+            let tempPayoutDetails = {};
+            // FIM DA ALTERAÇÃO 2
+
+            const loginOverlay = document.getElementById('login-overlay');
+            const dashboardPanel = document.getElementById('dashboard');
+            const loginForm = document.getElementById('login-form');
+            const loginError = document.getElementById('login-error');
+            const logoutBtn = document.getElementById('logout-btn');
+            const eventModal = document.getElementById('event-modal');
+            const eventForm = document.getElementById('event-form');
+            const collaboratorModal = document.getElementById('collaborator-modal');
+            const collaboratorForm = document.getElementById('collaborator-form');
+            const payoutInvoiceModal = document.getElementById('payout-invoice-modal');
+            const categoryModal = document.getElementById('category-modal');
+            const categoryForm = document.getElementById('category-form');
+            const sendWhatsappModal = document.getElementById('send-whatsapp-modal');
+            const sendWhatsappForm = document.getElementById('send-whatsapp-form');
+            const payoutReportModal = document.getElementById('payout-report-modal');
+            const paymentScreen = document.getElementById('payment-screen');
+            // INÍCIO DA ALTERAÇÃO 3: NOVOS ELEMENTOS
+            const payoutDetailsModal = document.getElementById('payout-details-modal');
+            const payoutDetailsForm = document.getElementById('payout-details-form');
+            // FIM DA ALTERAÇÃO 3
+
+
+            // ===== INÍCIO: NOVAS FUNÇÕES DE PAGAMENTO E CONTROLE DE ACESSO =====
+
+            const loadPublicData = async () => {
+                 const settingsRef = doc(db, 'site_settings', 'config');
+                 const settingsSnap = await getDoc(settingsRef);
+                 if (settingsSnap.exists()) {
+                     siteSettings = settingsSnap.data();
+                     if (siteSettings.logoUrl) {
+                         document.getElementById('login-logo-container').innerHTML = `<img src="${siteSettings.logoUrl}" alt="Logo" class="h-12">`;
+                     }
+                 }
+            };
+
+            const displayPaymentScreen = (accountData) => {
+                document.getElementById('payment-company-name').textContent = accountData.companyName;
+                
+                let billingModelText = '';
+                switch(accountData.billingModel) {
+                    case 'fixed_per_event': billingModelText = 'Valor Fixo por Evento'; break;
+                    case 'fixed_per_ticket': billingModelText = 'Taxa Fixa por Ingresso'; break;
+                    case 'fixed_per_day': billingModelText = 'Taxa Fixa por Dia de Evento'; break;
+                }
+                document.getElementById('payment-billing-model').textContent = billingModelText;
+                document.getElementById('payment-billing-value').textContent = `R$ ${parseFloat(accountData.billingValue).toFixed(2).replace('.', ',')}`;
+
+                loginOverlay.classList.add('hidden');
+                dashboardPanel.classList.add('hidden');
+                paymentScreen.classList.remove('hidden');
+
+                document.getElementById('pay-fee-btn').onclick = () => initiateUpfrontFeePayment(accountData);
+                document.getElementById('logout-btn-payment').onclick = () => signOut(auth);
+            };
+
+            const initiateUpfrontFeePayment = async (accountData) => {
+                const payBtn = document.getElementById('pay-fee-btn');
+                payBtn.disabled = true;
+                payBtn.textContent = 'Aguarde...';
+
+                if (!currentCompanyUser) {
+                    alert("Erro: Usuário não autenticado. Por favor, faça login novamente.");
+                    payBtn.disabled = false;
+                    payBtn.textContent = 'Pagar com Mercado Pago';
+                    return;
+                }
+
+                const preferenceData = {
+                    items: [{
+                        title: `Taxa de Acesso - Plataforma IBVET Event - ${accountData.companyName}`,
+                        quantity: 1,
+                        unit_price: parseFloat(accountData.billingValue),
+                        currency_id: 'BRL'
+                    }],
+                    payer: {
+                        email: currentCompanyUser.email,
+                    },
+                    external_reference: `FEE-${currentCompanyUser.uid}`,
+                    back_urls: { 
+                        success: window.location.href.split('?')[0], 
+                        failure: window.location.href.split('?')[0], 
+                        pending: window.location.href.split('?')[0]
+                    },
+                    auto_return: "approved",
+                };
+
+                try {
+                    const response = await fetch("https://api.mercadopago.com/checkout/preferences", {
+                        method: "POST",
+                        headers: { 
+                            "Authorization": "Bearer APP_USR-1562506367918647-080611-d79ae2e1e50eff4675a33aa691be5f9e-235640373", 
+                            "Content-Type": "application/json" 
+                        },
+                        body: JSON.stringify(preferenceData)
+                    });
+
+                    if (!response.ok) throw new Error('Falha ao criar preferência de pagamento.');
+                    
+                    const preference = await response.json();
+                    window.location.href = preference.init_point;
+
+                } catch (error) {
+                    console.error("Erro ao iniciar pagamento da taxa:", error);
+                    alert('Não foi possível iniciar o processo de pagamento. Tente novamente.');
+                    payBtn.disabled = false;
+                    payBtn.textContent = 'Pagar com Mercado Pago';
+                }
+            };
+            
+            const parseEventEndDate = (dateString) => {
+                const months = {
+                    'janeiro': 0, 'fevereiro': 1, 'março': 2, 'abril': 3, 'maio': 4, 'junho': 5,
+                    'julho': 6, 'agosto': 7, 'setembro': 8, 'outubro': 9, 'novembro': 10, 'dezembro': 11
+                };
+            
+                const today = new Date();
+                let year = today.getFullYear();
+            
+                // Tenta interpretar "DD de Mês" ou "DD a DD de Mês"
+                let match = dateString.toLowerCase().match(/(?:(\d{1,2})\s+a\s+)?(\d{1,2})\s+de\s+(\w+)/);
+                if (match) {
+                    const day = parseInt(match[2], 10);
+                    const monthName = match[3];
+                    const month = months[monthName];
+
+                    if (month === undefined) return null; // Mês inválido
+                    
+                    // Lógica para ano: se a data do evento já passou este ano, assume que é do próximo ano
+                    const eventDateThisYear = new Date(year, month, day);
+                    if (eventDateThisYear < today && month < today.getMonth()) {
+                        year++;
+                    }
+                    return new Date(year, month, day, 23, 59, 59); 
+                }
+            
+                // Tenta interpretar "DD/MM/YYYY"
+                match = dateString.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+                if (match) {
+                    const day = parseInt(match[1], 10);
+                    const month = parseInt(match[2], 10) - 1;
+                    year = parseInt(match[3], 10);
+                    return new Date(year, month, day, 23, 59, 59);
+                }
+            
+                return null;
+            };
+
+            const checkUpfrontFeePaymentStatus = async (user) => {
+                const urlParams = new URLSearchParams(window.location.search);
+                const status = urlParams.get('status');
+                const externalReference = urlParams.get('external_reference');
+
+                if (status === 'approved' && externalReference === `FEE-${user.uid}`) {
+                    const loadingDiv = document.createElement('div');
+                    loadingDiv.className = 'fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-75';
+                    loadingDiv.innerHTML = '<div class="loader"></div>';
+                    document.body.appendChild(loadingDiv);
+
+                    try {
+                        const accountRef = doc(db, "accounts", user.uid);
+                        
+                        // Busca os eventos deste parceiro para calcular a data de expiração
+                        const eventsQuery = query(collection(db, "events"), where("accountId", "==", user.uid));
+                        const eventsSnapshot = await getDocs(eventsQuery);
+                        const partnerEvents = eventsSnapshot.docs.map(d => d.data());
+
+                        let latestEndDate = null;
+                        if (partnerEvents.length > 0) {
+                            partnerEvents.forEach(event => {
+                                const endDate = parseEventEndDate(event.date);
+                                if (endDate && (!latestEndDate || endDate > latestEndDate)) {
+                                    latestEndDate = endDate;
+                                }
+                            });
+                        }
+
+                        let newExpiresAt = null;
+                        if (latestEndDate) {
+                            const expirationDate = new Date(latestEndDate);
+                            expirationDate.setDate(expirationDate.getDate() + 5);
+                            newExpiresAt = Timestamp.fromDate(expirationDate);
+                        } else {
+                            // Se não houver eventos, define a expiração para 1 ano a partir de hoje
+                            const expirationDate = new Date();
+                            expirationDate.setFullYear(expirationDate.getFullYear() + 1);
+                            newExpiresAt = Timestamp.fromDate(expirationDate);
+                        }
+
+                        await updateDoc(accountRef, {
+                            upfrontFeeStatus: 'paid',
+                            expiresAt: newExpiresAt
+                        });
+
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                        alert("Pagamento da taxa confirmado! Seu acesso foi liberado.");
+                        window.location.reload();
+
+                    } catch (error) {
+                        console.error("Erro ao confirmar pagamento da taxa:", error);
+                        alert("Ocorreu um erro ao atualizar seu acesso. Por favor, contate o suporte.");
+                    } finally {
+                        loadingDiv.remove();
+                    }
+                    return true; 
+                }
+                return false; 
+            };
+            
+            // ===== FIM: NOVAS FUNÇÕES DE PAGAMENTO E CONTROLE DE ACESSO =====
+
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    currentCompanyUser = user;
+
+                    // INÍCIO: LIBERAÇÃO MANUAL PARA aemproducoes.empresa.ibvet@gmail.com
+                    if (user.email === 'aemproducoes.empresa.ibvet@gmail.com') {
+                        try {
+                            const accountRef = doc(db, "accounts", user.uid);
+                            const accountSnap = await getDoc(accountRef);
+                            if (accountSnap.exists() && accountSnap.data().upfrontFeeStatus !== 'paid') {
+                                
+                                const eventsQuery = query(collection(db, "events"), where("accountId", "==", user.uid));
+                                const eventsSnapshot = await getDocs(eventsQuery);
+                                const partnerEvents = eventsSnapshot.docs.map(d => d.data());
+
+                                let latestEndDate = null;
+                                partnerEvents.forEach(event => {
+                                    const endDate = parseEventEndDate(event.date);
+                                    if (endDate && (!latestEndDate || endDate > latestEndDate)) {
+                                        latestEndDate = endDate;
+                                    }
+                                });
+
+                                let newExpiresAt = null;
+                                if (latestEndDate) {
+                                    const expirationDate = new Date(latestEndDate);
+                                    expirationDate.setDate(expirationDate.getDate() + 5);
+                                    newExpiresAt = Timestamp.fromDate(expirationDate);
+                                } else {
+                                    const expirationDate = new Date();
+                                    expirationDate.setFullYear(expirationDate.getFullYear() + 1);
+                                    newExpiresAt = Timestamp.fromDate(expirationDate);
+                                }
+
+                                await updateDoc(accountRef, {
+                                    upfrontFeeStatus: 'paid',
+                                    expiresAt: newExpiresAt
+                                });
+                                console.log("Acesso liberado manualmente para aemproducoes!");
+                            }
+                        } catch (error) {
+                            console.error("Erro ao liberar acesso manualmente:", error);
+                        }
+                    }
+                    // FIM: LIBERAÇÃO MANUAL
+                    
+                    // Lógica de pagamento vem ANTES de qualquer outra coisa
+                    const paymentProcessed = await checkUpfrontFeePaymentStatus(user);
+                    if (paymentProcessed) return; // Se um pagamento foi processado, a página vai recarregar, então paramos aqui.
+
+                    const accountDocRef = doc(db, "accounts", user.uid);
+                    const accountDocSnap = await getDoc(accountDocRef);
+
+                    if (accountDocSnap.exists()) {
+                        const accountData = { id: accountDocSnap.id, ...accountDocSnap.data() };
+
+                        const fixedFeeModels = ['fixed_per_event', 'fixed_per_ticket', 'fixed_per_day'];
+                        if (fixedFeeModels.includes(accountData.billingModel) && accountData.upfrontFeeStatus !== 'paid') {
+                            displayPaymentScreen(accountData);
+                            return;
+                        }
+
+                        if (accountData.status === 'blocked') {
+                            loginError.textContent = "Sua conta está bloqueada. Entre em contato com o administrador.";
+                            loginError.classList.remove('hidden');
+                            await signOut(auth); 
+                            return; 
+                        }
+                        
+                        if (accountData.expiresAt && accountData.expiresAt.toDate() < new Date()) {
+                            loginError.textContent = "O acesso à sua conta expirou. Entre em contato com o administrador.";
+                            loginError.classList.remove('hidden');
+                            await signOut(auth);
+                            return;
+                        }
+
+                        
+                        currentAccountData = accountData;
+                        
+                        document.getElementById('company-name-sidebar').textContent = currentAccountData.companyName;
+                        
+                        loginOverlay.classList.add('hidden');
+                        dashboardPanel.classList.remove('hidden');
+
+                        await loadInitialData();
+                    } else {
+                        loginError.textContent = "Acesso negado. Esta conta não é de um parceiro.";
+                        loginError.classList.remove('hidden');
+                        await signOut(auth);
+                    }
+                } else {
+                    loginOverlay.classList.remove('hidden');
+                    dashboardPanel.classList.add('hidden');
+                    paymentScreen.classList.add('hidden');
+                    currentCompanyUser = null;
+                    currentAccountData = null;
+                }
+            });
+
+            const loadInitialData = async () => {
+                await listenToCompanyCategories();
+                await listenToCompanyEvents(); 
+                loadDashboardData();
+                listenToPurchaseOrders();
+                listenToApprovedTickets();
+                listenToCompanyCollaborators();
+                loadFinancials();
+                listenToPayoutHistory();
+                renderMyPurchasesTab();
+            };
+
+            loginForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const email = document.getElementById('company-email').value;
+                const password = document.getElementById('company-password').value;
+                loginError.classList.add('hidden');
+
+                try {
+                    await signInWithEmailAndPassword(auth, email, password);
+                } catch (error) {
+                    loginError.textContent = "Email ou senha inválidos.";
+                    loginError.classList.remove('hidden');
+                }
+            });
+
+            logoutBtn.addEventListener('click', () => { signOut(auth); });
+
+            const navLinks = document.querySelectorAll('.nav-link');
+            const contentSections = document.querySelectorAll('.content-section');
+            navLinks.forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const sectionId = `section-${link.dataset.section}`;
+                    navLinks.forEach(l => l.classList.remove('bg-gray-700', 'text-white'));
+                    link.classList.add('bg-gray-700', 'text-white');
+                    contentSections.forEach(s => s.id === sectionId ? s.classList.remove('hidden') : s.classList.add('hidden'));
+                });
+            });
+
+            const loadDashboardData = async () => {
+                if (!currentAccountData) return;
+
+                const eventIds = companyEvents.map(event => event.id);
+
+                if (eventIds.length === 0) {
+                    updateDashboardUI([], []);
+                    return;
+                }
+                
+                const ticketsQuery = query(collection(db, "ticket_requests"), where("eventId", "in", eventIds), where("status", "==", "approved"));
+                const batchesQuery = query(collection(db, "company_batches"), where("eventId", "in", eventIds), where("status", "==", "paid"));
+
+                onSnapshot(ticketsQuery, (ticketsSnapshot) => {
+                    onSnapshot(batchesQuery, (batchesSnapshot) => {
+                        const tickets = ticketsSnapshot.docs.map(doc => doc.data());
+                        const batchSales = batchesSnapshot.docs.map(doc => doc.data());
+                        const allSales = [...tickets, ...batchSales];
+                        updateDashboardUI(companyEvents, allSales);
+                    });
+                });
+            };
+
+            const updateDashboardUI = (events, sales) => {
+                const totalRevenue = sales.reduce((sum, sale) => sum + (sale.totalPrice || 0), 0);
+                const ticketsSold = sales.reduce((sum, sale) => sum + (sale.quantity || 0), 0);
+
+                document.getElementById('stats-total-revenue').textContent = `R$ ${totalRevenue.toFixed(2).replace('.', ',')}`;
+                document.getElementById('stats-tickets-sold').textContent = ticketsSold;
+
+                const salesByEvent = events.reduce((acc, event) => {
+                    acc[event.title] = 0;
+                    return acc;
+                }, {});
+
+                sales.forEach(sale => {
+                    if (salesByEvent[sale.eventName] !== undefined) {
+                        salesByEvent[sale.eventName] += sale.totalPrice || 0;
+                    }
+                });
+
+                const ctx = document.getElementById('events-sales-chart').getContext('2d');
+                if (eventsSalesChart) {
+                    eventsSalesChart.destroy();
+                }
+                eventsSalesChart = new Chart(ctx, {
+                    type: 'bar', data: { labels: Object.keys(salesByEvent), datasets: [{ label: 'Vendas por Evento', data: Object.values(salesByEvent), backgroundColor: 'rgba(79, 70, 229, 0.8)', borderColor: 'rgba(79, 70, 229, 1)', borderWidth: 1 }] },
+                    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { color: '#9ca3af' }, grid: { color: '#374151' } }, x: { ticks: { color: '#9ca3af' }, grid: { display: false } } }, plugins: { legend: { display: false } } }
+                });
+            };
+            
+            const listenToPurchaseOrders = () => {
+                const tableBody = document.getElementById('pedidos-table-body');
+                
+                const eventIds = companyEvents.map(event => event.id);
+                if (eventIds.length === 0) {
+                    tableBody.innerHTML = '<tr><td colspan="6" class="text-center p-4 text-gray-400">Nenhum evento criado por você. Para ver os pedidos, crie um evento primeiro.</td></tr>';
+                    return;
+                }
+
+                const ticketsQuery = query(collection(db, "ticket_requests"), where("eventId", "in", eventIds));
+                const batchesQuery = query(collection(db, "company_batches"), where("eventId", "in", eventIds));
+
+                onSnapshot(ticketsQuery, (ticketsSnapshot) => {
+                    onSnapshot(batchesQuery, (batchesSnapshot) => {
+                        const individualRequests = ticketsSnapshot.docs
+                            .filter(doc => !doc.data().isBulk)
+                            .map(doc => ({ id: doc.id, isCompany: false, ...doc.data() }));
+
+                        const companyRequests = batchesSnapshot.docs.map(doc => ({
+                            id: doc.id,
+                            isCompany: true,
+                            userName: doc.data().companyName,
+                            ...doc.data()
+                        }));
+
+                        const allRequests = [...individualRequests, ...companyRequests];
+
+                        if (allRequests.length === 0) {
+                            tableBody.innerHTML = '<tr><td colspan="6" class="text-center p-4 text-gray-400">Nenhum pedido de compra encontrado para seus eventos.</td></tr>';
+                            return;
+                        }
+                        
+                        allRequests.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+
+                        let html = '';
+                        allRequests.forEach(request => {
+                            let statusText = request.status;
+                            let statusColor = 'text-yellow-400';
+
+                            if (request.isCompany) {
+                                if (request.status === 'paid') { statusText = 'pago'; statusColor = 'text-green-400'; } 
+                                else { statusText = 'aguardando pagto.'; }
+                            } else {
+                                if (request.status === 'approved') { statusText = 'Aprovado'; statusColor = 'text-green-400'; }
+                                else if (request.status === 'declined') { statusText = 'Recusado'; statusColor = 'text-red-400'; }
+                                else if (request.status === 'used') { statusText = 'utilizado'; statusColor = 'text-red-500 font-bold'; }
+                                else if (request.status === 'archived') { statusText = 'arquivado'; statusColor = 'text-gray-500'; }
+                            }
+                            
+                            const date = request.createdAt ? new Date(request.createdAt.seconds * 1000).toLocaleDateString('pt-BR') : 'N/A';
+
+                            html += `
+                                <tr class="border-b border-gray-700">
+                                    <td class="px-6 py-4 font-medium text-white">${request.userName} ${request.isCompany ? '<span class="text-xs text-blue-400">(Lote)</span>' : ''}</td>
+                                    <td class="px-6 py-4">${request.userEmail || 'Não informado'}<br>${request.userPhone || ''}</td>
+                                    <td class="px-6 py-4">${request.eventName}</td>
+                                    <td class="px-6 py-4 text-center">${request.quantity}</td>
+                                    <td class="px-6 py-4">${date}</td>
+                                    <td class="px-6 py-4 font-semibold ${statusColor} uppercase">${statusText}</td>
+                                </tr>`;
+                        });
+                        tableBody.innerHTML = html;
+                    });
+                });
+            };
+
+            const renderMyPurchasesTab = () => {
+                const myPurchasesLink = document.querySelector('a[data-section="minhas-compras"]');
+                const myPurchasesContent = document.getElementById('my-purchases-content');
+                
+                const fixedFeeModels = ['fixed_per_event', 'fixed_per_day', 'fixed_per_ticket'];
+                if (currentAccountData && fixedFeeModels.includes(currentAccountData.billingModel)) {
+                    myPurchasesLink.classList.remove('hidden');
+
+                    let contentHTML = '';
+                    if (currentAccountData.upfrontFeeStatus === 'paid') {
+                        contentHTML = `
+                            <h3 class="text-xl font-semibold text-white text-center">Status da Conta</h3>
+                            <div class="text-center p-4 bg-green-900/50 border border-green-500 rounded-lg">
+                                <p class="text-2xl font-bold text-green-400">ATIVO</p>
+                                <p class="text-gray-300 mt-2">Sua taxa de acesso foi paga e seu painel está totalmente liberado.</p>
+                                ${currentAccountData.expiresAt ? `<p class="text-sm text-gray-400 mt-2">Seu acesso expira em: ${currentAccountData.expiresAt.toDate().toLocaleDateString('pt-BR')}</p>` : ''}
+                            </div>
+                        `;
+                    } else {
+                        contentHTML = `
+                            <h3 class="text-xl font-semibold text-white text-center">Status da Conta</h3>
+                            <div class="text-center p-4 bg-yellow-900/50 border border-yellow-500 rounded-lg">
+                                <p class="text-2xl font-bold text-yellow-400">PAGAMENTO PENDENTE</p>
+                                <p class="text-gray-300 mt-2">Para liberar todas as funcionalidades do painel, por favor, realize o pagamento da sua taxa de acesso.</p>
+                            </div>
+                            <div class="my-6 bg-gray-900 border border-gray-700 rounded-lg p-4">
+                                <p class="text-sm text-gray-400">Modelo de Cobrança</p>
+                                <p class="text-lg font-semibold text-white">${currentAccountData.billingModel.replace(/_/g, ' ').replace('per', 'por')}</p>
+                                <p class="text-sm text-gray-400 mt-2">Valor da Taxa</p>
+                                <p class="text-3xl font-bold text-green-400">R$ ${parseFloat(currentAccountData.billingValue).toFixed(2).replace('.', ',')}</p>
+                            </div>
+                            <button id="pay-fee-btn-tab" class="w-full mt-6 bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition-colors">
+                                Pagar Taxa com Mercado Pago
+                            </button>
+                        `;
+                    }
+                    myPurchasesContent.innerHTML = contentHTML;
+                    const payButton = document.getElementById('pay-fee-btn-tab');
+                    if(payButton) {
+                        payButton.onclick = () => initiateUpfrontFeePayment(currentAccountData);
+                    }
+                } else {
+                    myPurchasesLink.classList.add('hidden');
+                }
+            };
+
+            const renderApprovedTicketHTML = (ticket, event) => {
+                return `<div class="ticket grid grid-cols-3 gap-4"><div class="col-span-2"><div><h4 class="text-xl font-bold">${event.title}</h4><p class="text-gray-300">${ticket.userName || ticket.recipientName}</p></div><div class="mt-4"><p class="text-sm text-gray-400">${event.date}</p><p class="text-sm text-gray-400">${event.location}</p></div></div><div class="ticket-stub"><div class="bg-white p-1 rounded-md" id="approved-qr-${ticket.id}"></div><p class="text-xs mt-2 break-all">${ticket.id}</p></div></div>`;
+            };
+            const renderApprovedBadgeHTML = (ticket, event) => {
+                const logoUrl = event.partnerLogoUrl || siteSettings.logoUrl || `https://placehold.co/150x50/FFFFFF/000000?text=Logo`;
+                return `<div class="cracha" style="background-image: url('${event.slideImageUrl}');"><div class="cracha-overlay"></div><div class="cracha-content text-white text-center"><div class="mt-8"><h3 class="text-2xl font-bold">${event.title}</h3><p>${event.date}</p></div><div class="my-auto"><p class="text-3xl font-bold leading-tight">${ticket.userName || ticket.recipientName}</p><p class="text-indigo-300 font-semibold">PARTICIPANTE</p></div><div class="mb-4"><div id="approved-qr-${ticket.id}" class="bg-white p-1 rounded-md w-24 h-24 mx-auto mb-2"></div><img src="${logoUrl}" class="h-8 mx-auto"></div></div></div>`;
+            };
+            const renderApprovedWristbandHTML = (ticket, event) => {
+                 const logoUrl = event.partnerLogoUrl || siteSettings.logoUrl || `https://placehold.co/150x50/FFFFFF/000000?text=Logo`;
+                return `<div class="pulseira"><img src="${logoUrl}" class="h-8"><div class="text-center"><p class="font-bold text-sm">${ticket.userName || ticket.recipientName}</p><p class="text-xs">PARTICIPANTE</p></div><div id="approved-qr-${ticket.id}" class="bg-white p-0.5 rounded-sm"></div></div>`;
+            };
+
+            const listenToApprovedTickets = () => {
+                const container = document.getElementById('approved-tickets-container');
+                const eventIds = companyEvents.map(event => event.id);
+
+                if (eventIds.length === 0) {
+                    container.innerHTML = '<p class="text-center col-span-full text-gray-400">Você não tem eventos criados para exibir ingressos.</p>';
+                    return;
+                }
+
+                const ticketsQuery = query(collection(db, "ticket_requests"), where("eventId", "in", eventIds), where("status", "in", ["approved", "used"]));
+                onSnapshot(ticketsQuery, (ticketsSnapshot) => {
+                    const approvedTickets = ticketsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                    if (approvedTickets.length === 0) {
+                        container.innerHTML = '<p class="text-center col-span-full text-gray-400">Nenhum ingresso aprovado encontrado para seus eventos.</p>';
+                        return;
+                    }
+
+                    let html = '';
+                    approvedTickets.forEach(ticket => {
+                        const event = companyEvents.find(e => e.id === ticket.eventId);
+                        if (!event) return;
+
+                        const ticketFormat = event.ticketFormat || 'padrão';
+                        const isUsed = ticket.status === 'used';
+                        const statusBadge = isUsed
+                            ? `<span class="absolute top-2 right-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full z-10">UTILIZADO</span>`
+                            : `<span class="absolute top-2 right-2 bg-green-500 text-white text-xs font-bold px-2 py-1 rounded-full z-10">APROVADO</span>`;
+                        
+                        let ticketRenderHTML = '';
+                        if (ticketFormat === 'cracha') {
+                            ticketRenderHTML = renderApprovedBadgeHTML(ticket, event);
+                        } else if (ticketFormat === 'pulseira') {
+                            ticketRenderHTML = renderApprovedWristbandHTML(ticket, event);
+                        } else {
+                            ticketRenderHTML = renderApprovedTicketHTML(ticket, event);
+                        }
+
+                        html += `
+                            <div class="ticket-wrapper bg-gray-900/50 p-4 rounded-lg relative">
+                                ${statusBadge}
+                                <div id="ticket-container-${ticket.id}">
+                                    ${ticketRenderHTML}
+                                </div>
+                                <div class="flex justify-end space-x-2 mt-4">
+                                    <button data-ticket-id="${ticket.id}" 
+                                            data-recipient-name="${ticket.userName || ticket.recipientName}" 
+                                            data-event-name="${event.title}" 
+                                            data-recipient-phone="${ticket.userPhone || ''}" 
+                                            class="send-whatsapp-btn bg-green-600 text-white font-semibold py-1 px-3 rounded-lg hover:bg-green-700 text-xs flex items-center">
+                                        <i data-lucide="send" class="w-4 h-4 mr-1"></i> WhatsApp
+                                    </button>
+                                    <button data-ticket-id="${ticket.id}" class="download-png-btn bg-blue-600 text-white font-semibold py-1 px-3 rounded-lg hover:bg-blue-700 text-xs flex items-center"><i data-lucide="image" class="w-4 h-4 mr-1"></i> PNG</button>
+                                    <button data-ticket-id="${ticket.id}" data-orientation="${ticketFormat === 'cracha' ? 'portrait' : 'landscape'}" class="print-pdf-btn bg-gray-600 text-white font-semibold py-1 px-3 rounded-lg hover:bg-gray-700 text-xs flex items-center"><i data-lucide="printer" class="w-4 h-4 mr-1"></i> PDF</button>
+                                </div>
+                            </div>`;
+                    });
+
+                    container.innerHTML = html;
+
+                    approvedTickets.forEach(ticket => {
+                        const qrElement = document.getElementById(`approved-qr-${ticket.id}`);
+                        if (qrElement) {
+                            const event = companyEvents.find(e => e.id === ticket.eventId);
+                            const ticketFormat = event.ticketFormat || 'padrão';
+                            const qrWidth = (ticketFormat === 'pulseira' ? 48 : (ticketFormat === 'cracha' ? 80 : 96));
+                            new QRCode(qrElement, { text: ticket.id, width: qrWidth, height: qrWidth });
+                        }
+                    });
+
+                    lucide.createIcons();
+                });
+            };
+            
+            const openEventModal = (isEditing = false, eventData = {}) => {
+                eventForm.reset();
+                document.getElementById('event-id').value = eventData.id || '';
+                document.getElementById('event-modal-title').textContent = isEditing ? 'Editar Evento' : 'Adicionar Novo Evento';
+                
+                if (isEditing) {
+                    document.getElementById('event-title').value = eventData.title || '';
+                    document.getElementById('event-description').value = eventData.description || '';
+                    document.getElementById('event-date').value = eventData.date || '';
+                    document.getElementById('event-location').value = eventData.location || '';
+                    document.getElementById('event-duration-days').value = eventData.durationDays || 1;
+                    document.getElementById('event-price').value = eventData.price || 0;
+                    document.getElementById('event-category').value = eventData.categoryId || '';
+                    document.getElementById('event-ticket-format').value = eventData.ticketFormat || 'padrão';
+                    document.getElementById('event-use-stock').checked = eventData.useStock || false;
+                    document.getElementById('event-stock-quantity').value = eventData.stockQuantity || '';
+                    document.getElementById('event-card-image').value = eventData.cardImageUrl || '';
+                    document.getElementById('event-banner-image').value = eventData.bannerImageUrl || '';
+                    document.getElementById('event-slide-image').value = eventData.slideImageUrl || '';
+                    document.getElementById('event-partner-logo-url').value = eventData.partnerLogoUrl || '';
+                }
+                document.getElementById('event-stock-quantity-wrapper').classList.toggle('hidden', !document.getElementById('event-use-stock').checked);
+                eventModal.classList.remove('hidden');
+            };
+
+            const listenToCompanyEvents = () => {
+              return new Promise((resolve) => {
+                if (!currentAccountData) {
+                    resolve();
+                    return;
+                }
+                const q = query(collection(db, "events"), where("accountId", "==", currentAccountData.id));
+                onSnapshot(q, (snapshot) => {
+                    companyEvents = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    const tableBody = document.getElementById('events-table-body');
+                    tableBody.innerHTML = '';
+                    companyEvents.forEach(event => {
+                         let stockHtml = '';
+                        if (event.useStock) {
+                            const remaining = event.stockQuantity ?? 'N/D';
+                            const stockColor = remaining <= 0 ? 'text-red-400' : (remaining <= 20 ? 'text-yellow-400' : 'text-green-400');
+                            stockHtml = `<span class="font-bold ${stockColor}">${remaining}</span> restantes`;
+                        } else {
+                            stockHtml = '<span class="text-gray-400">Ilimitado</span>';
+                        }
+
+                        tableBody.innerHTML += `
+                            <tr class="border-b border-gray-700 hover:bg-gray-700/50">
+                                <td class="px-6 py-4 font-medium text-white">${event.title}</td>
+                                <td class="px-6 py-4">${event.date}</td>
+                                <td class="px-6 py-4">${event.location}</td>
+                                <td class="px-6 py-4 text-sm">${stockHtml}</td>
+                                <td class="px-6 py-4">
+                                    <button data-id="${event.id}" class="edit-event-btn text-indigo-400 hover:text-indigo-300 mr-4">Editar</button>
+                                    <button data-id="${event.id}" class="delete-event-btn text-red-400 hover:text-red-300">Excluir</button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                    populateAndRenderTicketModels();
+                    resolve();
+                });
+              });
+            };
+
+            document.getElementById('add-event-btn').addEventListener('click', () => openEventModal(false));
+            document.getElementById('close-event-modal-btn').addEventListener('click', () => eventModal.classList.add('hidden'));
+            document.getElementById('event-use-stock').addEventListener('change', (e) => {
+                document.getElementById('event-stock-quantity-wrapper').classList.toggle('hidden', !e.target.checked);
+            });
+
+            eventForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const eventId = document.getElementById('event-id').value;
+                const eventData = {
+                    title: document.getElementById('event-title').value,
+                    description: document.getElementById('event-description').value,
+                    date: document.getElementById('event-date').value,
+                    location: document.getElementById('event-location').value,
+                    durationDays: parseInt(document.getElementById('event-duration-days').value),
+                    price: parseFloat(document.getElementById('event-price').value),
+                    categoryId: document.getElementById('event-category').value,
+                    ticketFormat: document.getElementById('event-ticket-format').value,
+                    useStock: document.getElementById('event-use-stock').checked,
+                    stockQuantity: document.getElementById('event-use-stock').checked ? parseInt(document.getElementById('event-stock-quantity').value) : null,
+                    cardImageUrl: document.getElementById('event-card-image').value,
+                    bannerImageUrl: document.getElementById('event-banner-image').value,
+                    slideImageUrl: document.getElementById('event-slide-image').value,
+                    partnerLogoUrl: document.getElementById('event-partner-logo-url').value,
+                    accountId: currentAccountData.id
+                };
+
+                try {
+                    if (eventId) {
+                        await setDoc(doc(db, "events", eventId), eventData, { merge: true });
+                    } else {
+                        await addDoc(collection(db, "events"), eventData);
+                    }
+                    eventModal.classList.add('hidden');
+                } catch (error) {
+                    console.error("Erro ao salvar evento: ", error);
+                    alert("Erro ao salvar evento.");
+                }
+            });
+
+            document.getElementById('dashboard').addEventListener('click', async (e) => {
+                const downloadPngBtn = e.target.closest('.download-png-btn');
+                const printPdfBtn = e.target.closest('.print-pdf-btn');
+                const sendWhatsappBtn = e.target.closest('.send-whatsapp-btn');
+                const editEventBtn = e.target.closest('.edit-event-btn');
+                const deleteEventBtn = e.target.closest('.delete-event-btn');
+
+                if (editEventBtn) {
+                     const eventId = editEventBtn.dataset.id;
+                    const event = companyEvents.find(ev => ev.id === eventId);
+                    if (event) openEventModal(true, event);
+                }
+                
+                if (deleteEventBtn) {
+                    const eventId = deleteEventBtn.dataset.id;
+                    if (confirm('Tem certeza que deseja excluir este evento? Todos os ingressos associados também serão perdidos.')) {
+                        try {
+                            await deleteDoc(doc(db, "events", eventId));
+                            alert("Evento excluído.");
+                        } catch (err) {
+                            alert("Erro ao excluir evento.");
+                        }
+                    }
+                }
+
+                if (sendWhatsappBtn) {
+                    e.preventDefault();
+                    const ticketWrapper = sendWhatsappBtn.closest('.ticket-wrapper');
+                    if (!ticketWrapper || ticketWrapper.querySelector('.whatsapp-overlay')) return;
+
+                    const ticketId = sendWhatsappBtn.dataset.ticketId;
+                    const recipientName = sendWhatsappBtn.dataset.recipientName;
+                    const eventName = sendWhatsappBtn.dataset.eventName;
+                    const phone = sendWhatsappBtn.dataset.recipientPhone.replace(/\D/g, '');
+
+                    const overlayHTML = `
+                        <div class="whatsapp-overlay absolute inset-0 bg-gray-800/95 flex flex-col items-center justify-center p-4 rounded-lg z-20 text-center">
+                            <label class="block text-sm font-medium text-gray-300 mb-2">Enviar para WhatsApp</label>
+                            <input type="tel" class="whatsapp-overlay-input form-input w-full mb-3" placeholder="5519912345678" value="${phone}">
+                            <div class="flex space-x-2 w-full">
+                                <button class="whatsapp-overlay-cancel-btn w-1/2 bg-gray-600 text-white font-semibold py-2 px-3 rounded-lg hover:bg-gray-700 text-sm">Cancelar</button>
+                                <button data-ticket-id="${ticketId}" data-name="${recipientName}" data-event="${eventName}" class="whatsapp-overlay-confirm-btn w-1/2 bg-green-600 text-white font-semibold py-2 px-3 rounded-lg hover:bg-green-700 text-sm">Enviar</button>
+                            </div>
+                        </div>
+                    `;
+                    ticketWrapper.insertAdjacentHTML('beforeend', overlayHTML);
+                    return;
+                }
+
+                const cancelWhatsappBtn = e.target.closest('.whatsapp-overlay-cancel-btn');
+                if (cancelWhatsappBtn) {
+                    cancelWhatsappBtn.closest('.whatsapp-overlay').remove();
+                    return;
+                }
+
+                const confirmWhatsappBtn = e.target.closest('.whatsapp-overlay-confirm-btn');
+                if (confirmWhatsappBtn) {
+                    const overlay = confirmWhatsappBtn.closest('.whatsapp-overlay');
+                    const phoneInput = overlay.querySelector('.whatsapp-overlay-input');
+                    const phoneNumber = phoneInput.value.replace(/\D/g, '');
+
+                    if (!phoneNumber) {
+                        alert("Por favor, insira um número de WhatsApp.");
+                        return;
+                    }
+
+                    const recipientName = confirmWhatsappBtn.dataset.name;
+                    const eventName = confirmWhatsappBtn.dataset.event;
+                    
+                    const message = `Olá, ${recipientName}! Segue seu ingresso para o evento "${eventName}". Para facilitar a entrada, tenha este QR Code em mãos.`;
+                    const encodedMessage = encodeURIComponent(message);
+                    const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
+
+                    window.open(whatsappUrl, '_blank');
+                    overlay.remove();
+                    return;
+                }
+
+
+                if (downloadPngBtn) {
+                    const ticketId = downloadPngBtn.dataset.ticketId;
+                    const ticketElement = document.getElementById(`ticket-container-${ticketId}`).firstElementChild;
+                    if (ticketElement) {
+                         html2canvas(ticketElement, {scale: 2, useCORS: true}).then(canvas => {
+                            const link = document.createElement('a');
+                            link.download = `ingresso-${ticketId}.png`;
+                            link.href = canvas.toDataURL('image/png');
+                            link.click();
+                        });
+                    }
+                }
+
+                if (printPdfBtn) {
+                    const ticketId = printPdfBtn.dataset.ticketId;
+                    const orientation = printPdfBtn.dataset.orientation;
+                    const ticketElement = document.getElementById(`ticket-container-${ticketId}`).firstElementChild;
+                     if (ticketElement) {
+                         html2canvas(ticketElement, {scale: 2, useCORS: true}).then(canvas => {
+                            const imgData = canvas.toDataURL('image/png');
+                            const { jsPDF } = window.jspdf;
+                            const pdf = new jsPDF({ orientation: orientation, unit: 'px', format: [canvas.width, canvas.height] });
+                            pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+                            pdf.save(`ingresso-${ticketId}.pdf`);
+                        });
+                    }
+                }
+            });
+            
+            const openCategoryModal = (isEditing = false, categoryData = {}) => {
+                categoryForm.reset();
+                document.getElementById('category-id').value = categoryData.id || '';
+                document.getElementById('category-modal-title').textContent = isEditing ? 'Editar Categoria' : 'Adicionar Categoria';
+                if (isEditing) {
+                    document.getElementById('category-name').value = categoryData.name;
+                }
+                categoryModal.classList.remove('hidden');
+            };
+
+            const listenToCompanyCategories = () => {
+              return new Promise(resolve => {
+                if (!currentAccountData) {
+                    resolve();
+                    return;
+                }
+                const q = query(collection(db, "categories"), where("accountId", "==", currentAccountData.id));
+                onSnapshot(q, (snapshot) => {
+                    companyCategories = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    const tableBody = document.getElementById('categories-table-body');
+                    const select = document.getElementById('event-category');
+                    tableBody.innerHTML = '';
+                    select.innerHTML = '<option value="">Selecione...</option>';
+                    companyCategories.forEach(cat => {
+                        tableBody.innerHTML += `
+                            <tr class="border-b border-gray-700 hover:bg-gray-700/50">
+                                <td class="px-6 py-4 font-medium text-white">${cat.name}</td>
+                                <td class="px-6 py-4">
+                                    <button data-id="${cat.id}" class="edit-category-btn text-indigo-400 hover:text-indigo-300 mr-4">Editar</button>
+                                    <button data-id="${cat.id}" class="delete-category-btn text-red-400 hover:text-red-300">Excluir</button>
+                                </td>
+                            </tr>
+                        `;
+                        select.innerHTML += `<option value="${cat.id}">${cat.name}</option>`;
+                    });
+                    resolve();
+                });
+              });
+            };
+            
+            document.getElementById('add-category-btn').addEventListener('click', () => openCategoryModal(false));
+            document.getElementById('close-category-modal-btn').addEventListener('click', () => categoryModal.classList.add('hidden'));
+
+            categoryForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const categoryId = document.getElementById('category-id').value;
+                const categoryData = {
+                    name: document.getElementById('category-name').value,
+                    accountId: currentAccountData.id
+                };
+                try {
+                    if (categoryId) {
+                        await setDoc(doc(db, "categories", categoryId), categoryData, { merge: true });
+                    } else {
+                        await addDoc(collection(db, "categories"), categoryData);
+                    }
+                    categoryModal.classList.add('hidden');
+                } catch (error) {
+                    console.error("Erro ao salvar categoria: ", error);
+                    alert("Erro ao salvar categoria.");
+                }
+            });
+
+            document.getElementById('categories-table-body').addEventListener('click', async (e) => {
+                if (e.target.classList.contains('edit-category-btn')) {
+                    const catId = e.target.dataset.id;
+                    const cat = companyCategories.find(c => c.id === catId);
+                    if(cat) openCategoryModal(true, cat);
+                }
+                if (e.target.classList.contains('delete-category-btn')) {
+                    const catId = e.target.dataset.id;
+                    if (confirm('Tem certeza que deseja excluir esta categoria?')) {
+                        try {
+                            await deleteDoc(doc(db, "categories", catId));
+                            alert("Categoria excluída.");
+                        } catch(err){
+                            alert("Erro ao excluir categoria.");
+                        }
+                    }
+                }
+            });
+            
+            const renderStandardTicketHTML = (ticket, event) => {
+                return `<div class="ticket grid grid-cols-3 gap-4"><div class="col-span-2"><div><h4 class="text-xl font-bold">${event.title}</h4><p class="text-gray-300">${ticket.userName}</p></div><div class="mt-4"><p class="text-sm text-gray-400">${event.date}</p><p class="text-sm text-gray-400">${event.location}</p></div></div><div class="ticket-stub"><div class="bg-white p-1 rounded-md" id="qr-padrao"></div><p class="text-xs mt-2 break-all">${ticket.id}</p></div></div>`;
+            };
+            const renderBadgeHTML = (ticket, event) => {
+                const logoUrl = event.partnerLogoUrl || siteSettings.logoUrl || `https://placehold.co/150x50/FFFFFF/000000?text=Logo`;
+                return `<div class="cracha" style="background-image: url('${event.slideImageUrl}');"><div class="cracha-overlay"></div><div class="cracha-content text-white text-center"><div class="mt-8"><h3 class="text-2xl font-bold">${event.title}</h3><p>${event.date}</p></div><div class="my-auto"><p class="text-3xl font-bold leading-tight">${ticket.userName}</p><p class="text-indigo-300 font-semibold">PARTICIPANTE</p></div><div class="mb-4"><div id="qr-cracha" class="bg-white p-1 rounded-md w-24 h-24 mx-auto mb-2"></div><img src="${logoUrl}" class="h-8 mx-auto"></div></div></div>`;
+            };
+            const renderWristbandHTML = (ticket, event) => {
+                 const logoUrl = event.partnerLogoUrl || siteSettings.logoUrl || `https://placehold.co/150x50/FFFFFF/000000?text=Logo`;
+                return `<div class="pulseira"><img src="${logoUrl}" class="h-8"><div class="text-center"><p class="font-bold text-sm">${ticket.userName}</p><p class="text-xs">PARTICIPANTE</p></div><div id="qr-pulseira" class="bg-white p-0.5 rounded-sm"></div></div>`;
+            };
+
+            const populateAndRenderTicketModels = () => {
+                const selector = document.getElementById('event-selector-for-models');
+                selector.innerHTML = '<option value="">Selecione um evento</option>';
+                companyEvents.forEach(event => {
+                    selector.innerHTML += `<option value="${event.id}">${event.title}</option>`;
+                });
+
+                const renderModels = (eventId) => {
+                    const event = companyEvents.find(e => e.id === eventId);
+                    if (!event) return;
+
+                    const fakeTicket = { id: 'EXEMPLO-123', userName: 'Nome do Participante' };
+
+                    document.getElementById('example-ticket-padrao-container').innerHTML = renderStandardTicketHTML(fakeTicket, event);
+                    new QRCode(document.getElementById('qr-padrao'), { text: fakeTicket.id, width: 96, height: 96 });
+                    
+                    document.getElementById('example-ticket-cracha-container').innerHTML = renderBadgeHTML(fakeTicket, event);
+                    new QRCode(document.getElementById('qr-cracha'), { text: fakeTicket.id, width: 80, height: 80 });
+
+                    document.getElementById('example-ticket-pulseira-container').innerHTML = renderWristbandHTML(fakeTicket, event);
+                    new QRCode(document.getElementById('qr-pulseira'), { text: fakeTicket.id, width: 48, height: 48 });
+                };
+                
+                selector.onchange = (e) => renderModels(e.target.value);
+                if(companyEvents.length > 0) {
+                  selector.value = companyEvents[0].id;
+                  renderModels(companyEvents[0].id);
+                }
+
+                document.querySelectorAll('.download-example-btn').forEach(btn => {
+                    btn.onclick = (e) => {
+                        const containerId = e.currentTarget.dataset.target;
+                        const orientation = e.currentTarget.dataset.orientation;
+                        const element = document.getElementById(containerId);
+                        const ticketElement = element.querySelector('.ticket, .cracha, .pulseira');
+                        if(ticketElement) {
+                            html2canvas(ticketElement, {scale: 2, useCORS: true}).then(canvas => {
+                                const imgData = canvas.toDataURL('image/png');
+                                const { jsPDF } = window.jspdf;
+                                const pdf = new jsPDF({ orientation: orientation, unit: 'px', format: [canvas.width, canvas.height] });
+                                pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+                                pdf.save(`exemplo-${containerId}.pdf`);
+                            });
+                        }
+                    };
+                });
+            };
+
+            // --- Colaboradores ---
+            const openSendWhatsappModal = (collabId, collabName, eventNames) => {
+                sendWhatsappForm.reset();
+                document.getElementById('whatsapp-collab-email').value = collabId;
+                document.getElementById('whatsapp-collab-name').value = collabName;
+                document.getElementById('whatsapp-collab-events').value = eventNames;
+                document.getElementById('whatsapp-collab-name-display').textContent = `${collabName} (${collabId})`;
+                sendWhatsappModal.classList.remove('hidden');
+            };
+            
+            const openCollaboratorModal = (isEditing = false, collaboratorData = {}) => {
+                collaboratorForm.reset();
+                const eventSelect = document.getElementById('collaborator-events');
+                eventSelect.innerHTML = companyEvents.map(e => `<option value="${e.id}">${e.title}</option>`).join('');
+
+                document.getElementById('collaborator-id').value = isEditing ? collaboratorData.id : '';
+                document.getElementById('collaborator-name').value = collaboratorData.nome || '';
+                
+                const emailPrefixInput = document.getElementById('collaborator-email-prefix');
+                const passwordContainer = document.getElementById('password-container');
+                const passwordInput = document.getElementById('collaborator-password');
+
+                if (isEditing) {
+                    document.getElementById('collaborator-modal-title').textContent = 'Editar Colaborador';
+                    const email = collaboratorData.email || '';
+                    const suffix = '.colaboradortest01.aem@gmail.com';
+                    const prefix = email.endsWith(suffix) ? email.slice(0, -suffix.length) : email;
+                    
+                    emailPrefixInput.value = prefix;
+                    emailPrefixInput.readOnly = true;
+                    emailPrefixInput.classList.add('bg-gray-600');
+                    
+                    passwordContainer.style.display = 'none';
+                    passwordInput.required = false;
+
+                    if (collaboratorData.assignedEvents) {
+                        Array.from(eventSelect.options).forEach(option => {
+                            if (collaboratorData.assignedEvents.includes(option.value)) {
+                                option.selected = true;
+                            }
+                        });
+                    }
+                } else {
+                    document.getElementById('collaborator-modal-title').textContent = 'Adicionar Novo Colaborador';
+                    emailPrefixInput.readOnly = false;
+                    emailPrefixInput.classList.remove('bg-gray-600');
+                    
+                    passwordContainer.style.display = 'block';
+                    passwordInput.required = true;
+                    document.getElementById('collaborator-password-help').textContent = 'Mínimo 6 caracteres.';
+                }
+
+                collaboratorModal.classList.remove('hidden');
+            };
+
+            document.getElementById('close-whatsapp-modal-btn').addEventListener('click', () => {
+                sendWhatsappModal.classList.add('hidden');
+            });
+
+            sendWhatsappForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const name = document.getElementById('whatsapp-collab-name').value;
+                const email = document.getElementById('whatsapp-collab-email').value;
+                const phone = document.getElementById('whatsapp-collab-phone').value;
+                const password = document.getElementById('whatsapp-collab-password').value;
+                const eventNames = document.getElementById('whatsapp-collab-events').value;
+                const validationLink = 'https://ibvet-validacion.vercel.app/';
+
+                if (!phone || !password) {
+                    alert('Por favor, preencha o telefone e a senha.');
+                    return;
+                }
+
+                let message = `Olá, ${name}! Segue seu acesso para a plataforma de validação de ingressos IBVET Event.\n\nLink: ${validationLink}\n\nEmail: ${email}\nSenha: ${password}`;
+                if (eventNames) {
+                    message += `\n\nEventos Autorizados:\n${eventNames}`;
+                }
+                const encodedMessage = encodeURIComponent(message);
+                const whatsappUrl = `https://wa.me/55${phone.replace(/\D/g, '')}?text=${encodedMessage}`;
+
+                window.open(whatsappUrl, '_blank');
+                sendWhatsappModal.classList.add('hidden');
+            });
+
+            const listenToCompanyCollaborators = () => {
+                if (!currentAccountData) return;
+                const q = query(collection(db, "collaborators"), where("accountId", "==", currentAccountData.id));
+                onSnapshot(q, (snapshot) => {
+                    allCollaborators = snapshot.docs.map(doc => ({id: doc.id, ...doc.data()}));
+                    const tableBody = document.getElementById('collaborators-table-body');
+                    tableBody.innerHTML = '';
+                    allCollaborators.forEach(collab => {
+                        const assignedEventIds = collab.assignedEvents || [];
+                        const eventNames = assignedEventIds.map(id => companyEvents.find(e => e.id === id)?.title || 'Evento Removido').join(', ');
+
+                        tableBody.innerHTML += `<tr>
+                            <td class="px-6 py-4">${collab.nome}</td>
+                            <td class="px-6 py-4">${collab.email}</td>
+                            <td class="px-6 py-4 text-sm text-gray-400">${eventNames || 'Nenhum'}</td>
+                            <td class="px-6 py-4">
+                                <div class="flex space-x-2">
+                                     <button data-id="${collab.id}" class="edit-collab-btn bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-md" title="Editar Colaborador">
+                                        <i data-lucide="edit" class="w-4 h-4 pointer-events-none"></i>
+                                    </button>
+                                    <button data-id="${collab.id}" data-name="${collab.nome}" data-events="${eventNames}" class="send-whatsapp-btn bg-green-600 hover:bg-green-700 text-white p-2 rounded-md" title="Enviar Acesso via WhatsApp">
+                                        <i data-lucide="send" class="w-4 h-4 pointer-events-none"></i>
+                                    </button>
+                                    <button data-id="${collab.id}" class="delete-collab-btn bg-red-600 hover:bg-red-700 text-white p-2 rounded-md" title="Excluir Colaborador">
+                                        <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>`;
+                    });
+                    lucide.createIcons();
+                });
+            };
+            
+            document.getElementById('add-collaborator-btn').addEventListener('click', () => openCollaboratorModal(false));
+            document.getElementById('close-collaborator-modal-btn').addEventListener('click', () => collaboratorModal.classList.add('hidden'));
+            
+            collaboratorForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const collabId = document.getElementById('collaborator-id').value;
+                const isEditing = !!collabId;
+
+                const name = document.getElementById('collaborator-name').value;
+                const selectedEvents = Array.from(document.getElementById('collaborator-events').selectedOptions).map(option => option.value);
+                
+                if (selectedEvents.length === 0) {
+                    alert('Por favor, selecione pelo menos um evento para o colaborador.');
+                    return;
+                }
+
+                if (isEditing) {
+                    const collaboratorDataToUpdate = {
+                        nome: name,
+                        assignedEvents: selectedEvents
+                    };
+                    try {
+                        await setDoc(doc(db, "collaborators", collabId), collaboratorDataToUpdate, { merge: true });
+                        alert('Colaborador atualizado com sucesso!');
+                        collaboratorModal.classList.add('hidden');
+                    } catch(error) {
+                        console.error("Erro ao atualizar colaborador:", error);
+                        alert("Erro ao atualizar colaborador: " + error.message);
+                    }
+
+                } else {
+                    const emailPrefix = document.getElementById('collaborator-email-prefix').value.trim();
+                    if (!emailPrefix) {
+                        alert('Por favor, insira um prefixo para o email.');
+                        return;
+                    }
+                    const email = `${emailPrefix}.colaboradortest01.aem@gmail.com`;
+                    const password = document.getElementById('collaborator-password').value;
+
+                    if (password.length < 6) {
+                        alert("A senha deve ter no mínimo 6 caracteres.");
+                        return;
+                    }
+
+                    try {
+                        const tempAppName = 'temp-app-for-collab-creation-' + Date.now();
+                        const tempApp = initializeApp(firebaseConfig, tempAppName);
+                        const tempAuth = getAuth(tempApp);
+                        
+                        await createUserWithEmailAndPassword(tempAuth, email, password);
+                        
+                        await setDoc(doc(db, "collaborators", email), {
+                            nome: name,
+                            email: email,
+                            accountId: currentAccountData.id,
+                            permissions: { validacao: true },
+                            assignedEvents: selectedEvents
+                        });
+                        
+                        await signOut(tempAuth);
+                        
+                        alert('Colaborador criado com sucesso!');
+                        collaboratorModal.classList.add('hidden');
+
+                        if (confirm(`Deseja enviar os dados de acesso para ${name} via WhatsApp agora?`)) {
+                            const eventNames = selectedEvents.map(id => companyEvents.find(e => e.id === id)?.title || '').join(', ');
+                            openSendWhatsappModal(email, name, eventNames);
+                            document.getElementById('whatsapp-collab-password').value = password;
+                        }
+
+                    } catch(error) {
+                        console.error("Erro ao criar colaborador:", error);
+                        if (error.code === 'auth/email-already-in-use') {
+                            alert('Erro: Este email já está cadastrado em todo o sistema. Escolha outro email.');
+                        } else {
+                            alert("Erro ao criar colaborador: " + error.message);
+                        }
+                    }
+                }
+            });
+
+            document.getElementById('collaborators-table-body').addEventListener('click', async (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+                
+                const collabId = button.dataset.id; // this is the email
+                if (!collabId) return;
+
+                 if (button.classList.contains('edit-collab-btn')) {
+                    const collaborator = allCollaborators.find(c => c.id === collabId);
+                    if (collaborator) {
+                        openCollaboratorModal(true, collaborator);
+                    }
+                } else if(button.classList.contains('delete-collab-btn')){
+                    if(confirm(`Tem certeza que deseja excluir o colaborador ${collabId}? A conta de autenticação NÃO será excluída, apenas o acesso ao painel.`)){
+                        try {
+                            await deleteDoc(doc(db, "collaborators", collabId));
+                            alert("Acesso do colaborador removido com sucesso.");
+                        } catch(error) {
+                             console.error("Erro ao excluir colaborador:", error);
+                             alert("Ocorreu um erro ao excluir o colaborador.");
+                        }
+                    }
+                } else if (button.classList.contains('send-whatsapp-btn')) {
+                    const collabName = button.dataset.name;
+                    const eventNames = button.dataset.events;
+                    openSendWhatsappModal(collabId, collabName, eventNames);
+                }
+            });
+            
+            const loadFinancials = async () => {
+                const feeLabelEl = document.getElementById('finance-fee-label');
+                const payoutButton = document.getElementById('request-payout-btn');
+                const paymentInfoEl = document.getElementById('payment-terms-info');
+                let feeAmount = 0;
+                const billingModel = currentAccountData.billingModel;
+                const billingValue = currentAccountData.billingValue || 0;
+
+                const eventsQuery = query(collection(db, "events"), where("accountId", "==", currentAccountData.id));
+                const eventsSnapshot = await getDocs(eventsQuery);
+                const eventIds = eventsSnapshot.docs.map(doc => doc.id);
+                
+                let latestEndDate = null;
+                if (companyEvents.length > 0) {
+                    companyEvents.forEach(event => {
+                        const endDate = parseEventEndDate(event.date);
+                        if (endDate && (!latestEndDate || endDate > latestEndDate)) {
+                            latestEndDate = endDate;
+                        }
+                    });
+                }
+            
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+            
+                if (latestEndDate && today <= latestEndDate) {
+                    payoutButton.disabled = true;
+                    payoutButton.textContent = 'Aguardando Fim dos Eventos';
+                    payoutButton.classList.add('bg-gray-600', 'cursor-not-allowed');
+                    const releaseDate = new Date(latestEndDate);
+                    releaseDate.setDate(releaseDate.getDate() + 1);
+                    paymentInfoEl.textContent = `A solicitação estará disponível a partir de ${releaseDate.toLocaleDateString('pt-BR')}.`;
+                    paymentInfoEl.classList.add('text-yellow-400', 'font-semibold');
+                } else {
+                    payoutButton.disabled = false;
+                    payoutButton.textContent = 'Solicitar Recebimento';
+                    payoutButton.classList.remove('bg-gray-600', 'cursor-not-allowed');
+                    paymentInfoEl.classList.remove('text-yellow-400', 'font-semibold');
+                    if (currentAccountData.paymentTerms) {
+                        paymentInfoEl.textContent = `Previsão de pagamento: até ${currentAccountData.paymentTerms} dias úteis após a solicitação.`;
+                    } else {
+                        paymentInfoEl.textContent = '';
+                    }
+                }
+            
+                if(eventIds.length === 0) {
+                    document.getElementById('finance-gross-revenue').textContent = 'R$ 0,00';
+                    document.getElementById('finance-fee-amount').textContent = '- R$ 0,00';
+                    document.getElementById('finance-net-revenue').textContent = 'R$ 0,00';
+                    payoutButton.disabled = true;
+                    return;
+                }
+                
+                const ticketsQuery = query(collection(db, "ticket_requests"), where("eventId", "in", eventIds), where("status", "in", ["approved", "used", "archived"]));
+                onSnapshot(ticketsQuery, (snapshot) => {
+                    const allTickets = snapshot.docs.map(doc => doc.data());
+                    const grossRevenue = allTickets.reduce((sum, ticket) => sum + (ticket.totalPrice || 0), 0);
+
+                    switch(billingModel) {
+                        case 'no_fee':
+                            feeLabelEl.textContent = 'Isento de Taxas';
+                            feeAmount = 0;
+                            break;
+                        case 'percentage':
+                            feeLabelEl.textContent = `${billingValue}% sobre Vendas`;
+                            feeAmount = grossRevenue * (billingValue / 100);
+                            break;
+                        case 'fixed_per_ticket':
+                            const totalTicketsSold = allTickets.reduce((sum, ticket) => sum + (ticket.quantity || 0), 0);
+                            feeLabelEl.textContent = `${totalTicketsSold} ingresso(s) x R$ ${billingValue.toFixed(2)}`;
+                            feeAmount = totalTicketsSold * billingValue;
+                            break;
+                        case 'fixed_per_event':
+                        case 'fixed_per_day':
+                            feeLabelEl.textContent = 'Taxa Fixa (Paga à Parte)';
+                            feeAmount = 0;
+                            break;
+                        default:
+                            feeLabelEl.textContent = '0%';
+                            feeAmount = 0;
+                    }
+
+                    const netRevenue = grossRevenue - feeAmount;
+            
+                    document.getElementById('finance-gross-revenue').textContent = `R$ ${grossRevenue.toFixed(2).replace('.', ',')}`;
+                    document.getElementById('finance-fee-amount').textContent = `- R$ ${feeAmount.toFixed(2).replace('.', ',')}`;
+                    document.getElementById('finance-net-revenue').textContent = `R$ ${netRevenue.toFixed(2).replace('.', ',')}`;
+                });
+            };
+
+            const listenToPayoutHistory = () => {
+                const historyList = document.getElementById('payout-history-list');
+                const q = query(collection(db, "payout_requests"), where("accountId", "==", currentAccountData.id));
+
+                onSnapshot(q, (snapshot) => {
+                    if (snapshot.empty) {
+                        historyList.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-gray-500">Nenhuma solicitação de saque encontrada.</td></tr>';
+                        return;
+                    }
+
+                    allPayouts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    allPayouts.sort((a, b) => (b.requestedAt?.toMillis() || 0) - (a.requestedAt?.toMillis() || 0));
+
+                    let html = '';
+                    allPayouts.forEach(req => {
+                        const requestedDate = req.requestedAt ? new Date(req.requestedAt.seconds * 1000).toLocaleString('pt-BR') : 'N/A';
+                        const paidDate = req.paidAt ? new Date(req.paidAt.seconds * 1000).toLocaleDateString('pt-BR') : '---';
+                        
+                        let statusHtml = '';
+                        let actionButtonHtml = '';
+                        if (req.status === 'paid') {
+                            statusHtml = `<span class="font-semibold text-green-400">PAGO</span>`;
+                            actionButtonHtml = `<button data-id="${req.id}" class="download-payout-report-btn bg-blue-600 hover:bg-blue-700 text-white font-semibold py-1 px-3 rounded-lg text-xs flex items-center">
+                                                    <i data-lucide="download" class="w-4 h-4 mr-1"></i> Relatório
+                                                </button>`;
+                        } else {
+                            statusHtml = `<span class="font-semibold text-yellow-400">PENDENTE</span>`;
+                        }
+
+                        html += `
+                            <tr class="border-b border-gray-700">
+                                <td class="py-3 px-4">${requestedDate}</td>
+                                <td class="py-3 px-4">${req.amount}</td>
+                                <td class="py-3 px-4">${statusHtml}</td>
+                                <td class="py-3 px-4">${paidDate}</td>
+                                <td class="py-3 px-4">${actionButtonHtml}</td>
+                            </tr>
+                        `;
+                    });
+                    historyList.innerHTML = html;
+                    lucide.createIcons();
+                });
+            };
+            
+            // INÍCIO DA ALTERAÇÃO 4: FUNÇÃO `submitPayoutRequest` MODIFICADA
+            const submitPayoutRequest = async (bankingDetails, invoiceLink = null) => {
+                const netRevenue = document.getElementById('finance-net-revenue').textContent;
+                try {
+                    await addDoc(collection(db, "payout_requests"), {
+                        accountId: currentAccountData.id,
+                        companyName: currentAccountData.companyName,
+                        amount: netRevenue,
+                        status: 'pending',
+                        invoiceLink: invoiceLink,
+                        bankingDetails: bankingDetails, // Adiciona os dados bancários
+                        requestedAt: serverTimestamp(),
+                        paidAt: null
+                    });
+                    alert("Solicitação de recebimento enviada com sucesso!");
+                    payoutDetailsModal.classList.add('hidden'); // Fecha o modal de dados bancários
+                    if(invoiceLink) payoutInvoiceModal.classList.add('hidden');
+                } catch(error) {
+                    console.error("Erro ao enviar solicitação:", error)
+                    alert("Erro ao enviar solicitação.");
+                }
+            };
+            // FIM DA ALTERAÇÃO 4
+
+            const generateAndShowPayoutReport = async (payoutId) => {
+                const reportContentEl = document.getElementById('payout-report-content');
+                reportContentEl.innerHTML = '<div class="loader mx-auto"></div>';
+                payoutReportModal.classList.remove('hidden');
+
+                try {
+                    const currentPayout = allPayouts.find(p => p.id === payoutId);
+                    if (!currentPayout) throw new Error("Solicitação de saque não encontrada.");
+
+                    const paidPayoutsBeforeCurrent = allPayouts
+                        .filter(p => p.status === 'paid' && p.requestedAt.toMillis() < currentPayout.requestedAt.toMillis())
+                        .sort((a, b) => b.requestedAt.toMillis() - a.requestedAt.toMillis());
+                    
+                    const startDate = paidPayoutsBeforeCurrent.length > 0 ? paidPayoutsBeforeCurrent[0].requestedAt : null;
+
+                    const eventIds = companyEvents.map(e => e.id);
+                    if (eventIds.length === 0) throw new Error("Nenhum evento encontrado para este parceiro.");
+                    
+                    const salesQuery = query(
+                        collection(db, "ticket_requests"),
+                        where("eventId", "in", eventIds),
+                        where("status", "==", "approved")
+                    );
+
+                    const salesSnapshot = await getDocs(salesQuery);
+
+                    const salesInPeriod = salesSnapshot.docs
+                        .map(d => d.data())
+                        .filter(sale => {
+                            const saleTime = sale.createdAt.toMillis();
+                            const endTime = currentPayout.requestedAt.toMillis();
+                            if (startDate) {
+                                const startTime = startDate.toMillis();
+                                return saleTime > startTime && saleTime <= endTime;
+                            }
+                            return saleTime <= endTime;
+                        });
+                    
+                    const grossRevenue = salesInPeriod.reduce((sum, sale) => sum + (sale.totalPrice || 0), 0);
+                    const ticketsSold = salesInPeriod.reduce((sum, sale) => sum + (sale.quantity || 0), 0);
+                    let feePercentage = 0;
+                    if(currentAccountData.billingModel === 'percentage') {
+                        feePercentage = currentAccountData.billingValue;
+                    }
+
+                    const feeAmount = grossRevenue * (feePercentage / 100);
+                    const netRevenue = grossRevenue - feeAmount;
+
+                    const salesByEvent = salesInPeriod.reduce((acc, sale) => {
+                        acc[sale.eventName] = (acc[sale.eventName] || 0) + sale.totalPrice;
+                        return acc;
+                    }, {});
+                    const topEvents = Object.entries(salesByEvent).sort((a,b) => b[1] - a[1]);
+
+                    let reportText = `RELATÓRIO DE PAGAMENTO\n`;
+                    reportText += `Gerado em: ${new Date().toLocaleString('pt-BR')}\n`;
+                    reportText += '==================================================\n\n';
+                    reportText += `Empresa: ${currentAccountData.companyName}\n`;
+                    reportText += `ID da Solicitação: ${payoutId}\n`;
+                    reportText += `Data da Solicitação: ${currentPayout.requestedAt.toDate().toLocaleString('pt-BR')}\n`;
+                    reportText += `Data do Pagamento: ${currentPayout.paidAt ? currentPayout.paidAt.toDate().toLocaleString('pt-BR') : 'N/A'}\n\n`;
+                    reportText += `--- PERÍODO DO RELATÓRIO ---\n`;
+                    reportText += `De: ${startDate ? startDate.toDate().toLocaleString('pt-BR') : 'Início das atividades'}\n`;
+                    reportText += `Até: ${currentPayout.requestedAt.toDate().toLocaleString('pt-BR')}\n\n`;
+                    reportText += `--- RESUMO FINANCEIRO DO PERÍODO ---\n`;
+                    reportText += `Receita Bruta de Vendas..: R$ ${grossRevenue.toFixed(2).replace('.', ',')}\n`;
+                    reportText += `Taxa da Plataforma (${feePercentage}%).: - R$ ${feeAmount.toFixed(2).replace('.', ',')}\n`;
+                    reportText += `--------------------------------------------------\n`;
+                    reportText += `Valor Líquido do Período..: R$ ${netRevenue.toFixed(2).replace('.', ',')}\n`;
+                    reportText += `Valor Efetivamente Pago...: ${currentPayout.amount}\n`;
+                    reportText += `Total de Ingressos Vendidos: ${ticketsSold}\n\n`;
+
+                    if(topEvents.length > 0) {
+                        reportText += `--- VENDAS POR EVENTO NO PERÍODO ---\n`;
+                        topEvents.forEach(([eventName, total]) => {
+                            reportText += `${eventName.padEnd(30, '.')}: R$ ${total.toFixed(2).replace('.', ',')}\n`;
+                        });
+                        reportText += `\n`;
+                    }
+
+                    reportText += '==================================================\n';
+                    reportText += 'Este é um relatório dos valores brutos gerados no período. O valor pago pode variar com base em acordos contratuais.';
+                    
+                    reportContentEl.innerHTML = `<pre>${reportText}</pre>`;
+                    
+                    const pdfBtn = document.getElementById('download-report-pdf-btn');
+                    const newPdfBtn = pdfBtn.cloneNode(true);
+                    pdfBtn.parentNode.replaceChild(newPdfBtn, pdfBtn);
+                    
+                    newPdfBtn.addEventListener('click', () => {
+                        const { jsPDF } = window.jspdf;
+                        const doc = new jsPDF();
+                        doc.setFont("Courier");
+                        doc.setFontSize(10);
+                        doc.text(reportText, 10, 10);
+                        doc.save(`relatorio-pagamento-${payoutId}.pdf`);
+                    });
+
+                } catch (error) {
+                    console.error("Erro ao gerar relatório de pagamento:", error);
+                    reportContentEl.innerHTML = `<div class="text-red-400 p-4">Erro ao gerar relatório: ${error.message}</div>`;
+                }
+            };
+
+            // INÍCIO DA ALTERAÇÃO 5: EVENT LISTENERS MODIFICADOS E NOVOS
+            const requestPayoutBtn = document.getElementById('request-payout-btn');
+            if (requestPayoutBtn) {
+                requestPayoutBtn.addEventListener('click', () => {
+                    // Agora, este botão apenas abre o modal de dados bancários
+                    payoutDetailsModal.classList.remove('hidden');
+                });
+            }
+
+            document.getElementById('close-payout-details-modal-btn').addEventListener('click', () => {
+                payoutDetailsModal.classList.add('hidden');
+            });
+
+            payoutDetailsForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                // Coleta os dados do formulário
+                const bankingDetails = {
+                    bankName: document.getElementById('payout-bank-name').value,
+                    agency: document.getElementById('payout-agency').value,
+                    accountNumber: document.getElementById('payout-account-number').value,
+                    accountHolder: document.getElementById('payout-account-holder').value,
+                    cpfCnpj: document.getElementById('payout-cpf-cnpj').value,
+                    pixKey: document.getElementById('payout-pix-key').value,
+                };
+                
+                // Armazena temporariamente para o caso de precisar da nota fiscal
+                tempPayoutDetails = bankingDetails;
+
+                // Verifica se precisa da nota fiscal
+                if(currentAccountData.requiresInvoice) {
+                    payoutInvoiceModal.classList.remove('hidden');
+                } else {
+                    if(confirm("Confirma a solicitação de recebimento com os dados bancários informados?")) {
+                        submitPayoutRequest(bankingDetails);
+                    }
+                }
+            });
+            
+            const closePayoutInvoiceBtn = document.getElementById('close-payout-invoice-modal-btn');
+            if (closePayoutInvoiceBtn) {
+                closePayoutInvoiceBtn.addEventListener('click', () => payoutInvoiceModal.classList.add('hidden'));
+            }
+
+            const submitPayoutWithInvoiceBtn = document.getElementById('submit-payout-with-invoice-btn');
+            if (submitPayoutWithInvoiceBtn) {
+                submitPayoutWithInvoiceBtn.addEventListener('click', () => {
+                    const link = document.getElementById('invoice-link').value;
+                    if(link) {
+                        // Usa os dados bancários que foram armazenados temporariamente
+                        submitPayoutRequest(tempPayoutDetails, link);
+                    } else {
+                        alert("Por favor, insira o link da nota fiscal.");
+                    }
+                });
+            }
+            // FIM DA ALTERAÇÃO 5
+
+            const closePayoutReportBtn = document.getElementById('close-payout-report-modal-btn');
+            if (closePayoutReportBtn) {
+                closePayoutReportBtn.addEventListener('click', () => {
+                    if (payoutReportModal) {
+                        payoutReportModal.classList.add('hidden');
+                    }
+                });
+            }
+
+            const payoutHistoryList = document.getElementById('payout-history-list');
+            if (payoutHistoryList) {
+                payoutHistoryList.addEventListener('click', (e) => {
+                    const button = e.target.closest('.download-payout-report-btn');
+                    if (button) {
+                        const payoutId = button.dataset.id;
+                        generateAndShowPayoutReport(payoutId);
+                    }
+                });
+            }
+            
+            lucide.createIcons();
+            loadPublicData();
+        });
+    </script>
+</body>
+</html>
+
